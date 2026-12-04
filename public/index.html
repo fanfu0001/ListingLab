@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="ListingLab 亚马逊视觉生成工作台" />
     <title>ListingLab · 亚马逊视觉工作台</title>
-    <link rel="stylesheet" href="/styles.css?v=22" />
+    <link rel="stylesheet" href="/styles.css?v=24" />
   </head>
   <body>
     <div class="loading-screen" id="loading-screen">
@@ -331,20 +331,25 @@
               <div class="quick-create-copy">
                 <p class="eyebrow">ONE-CLICK GENERATION</p>
                 <h2 id="site-quick-hero-title">上传产品图，剩下的交给系统</h2>
-                <p id="site-quick-hero-description">上传商品参考图，使用 GPT Image 2 按七个图位的不同提示词逐张生成，最终交付 2000×2000 像素。</p>
-                <div class="quick-defaults"><span>美国站</span><span>1 张白底主图</span><span>6 张副图</span><span>2000×2000</span><span>GPT Image 2 出图</span></div>
+                <p id="site-quick-hero-description">上传商品参考图，使用 GPT Image 2 按七个图位的不同提示词逐张生成，交付尺寸和质量可在右侧选择。</p>
+                <div class="quick-defaults"><span>美国站</span><span>1 张白底主图</span><span>6 张副图</span><span>可选交付尺寸</span><span>GPT Image 2 出图</span></div>
                 <p>包含白底主图、核心外观、结构展示、场景展示、轮廓比例、表面细节和部件总览。不确定的用途采用中性背景，不凭空标注尺寸、性能或包装内容。</p>
-                <p>当前为 1024×1024 生成后适配至 2000×2000，并非原生 2K。整套逐张生成，实际商品细节与英文文案需人工核对。</p>
+                <p>按所选画布和质量逐张生成。较大画布或较高质量需要相应服务通道，费用和等待时间可能增加；商品细节与文案需人工核对。</p>
               </div>
               <div class="quick-upload-card">
                 <div class="upload-zone quick-upload-zone">
                   <input id="quick-reference-files" type="file" accept="image/jpeg,image/png,image/webp" multiple required />
                   <label for="quick-reference-files"><span class="upload-icon">↑</span><strong>点击选择产品图或参考图</strong><small id="quick-upload-note">支持 JPG、PNG、WEBP，一次最多 10 张</small></label>
                 </div>
+                <div class="quick-generation-options">
+                  <label class="field"><span>交付尺寸</span><select id="quick-size"><option value="1024">1024×1024 · 验证效果</option><option value="2000" selected>2000×2000 · 高清交付</option></select></label>
+                  <label class="field"><span>生成质量</span><select id="quick-quality"><option value="low">Low · 基础</option><option value="medium">Medium · 标准</option><option value="high">High · 精细</option></select></label>
+                </div>
                 <div class="quick-action-row">
                   <div><span>预计消耗</span><strong><b id="quick-cost">—</b> 积分</strong></div>
                   <button class="button button-primary" id="quick-submit-project" type="submit" disabled>上传并一键生成 <span>→</span></button>
                 </div>
+                <p id="quick-generation-summary" class="generation-summary"></p>
                 <p class="quick-policy">提交后直接调用 GrsAI 生成七张图片，消耗服务商余额；网站积分按成功交付张数结算，失败部分释放冻结积分。</p>
               </div>
             </form>
@@ -374,7 +379,11 @@
                       <label class="field"><span>最终宽度（像素）</span><input id="target-width" name="targetWidth" type="number" min="100" max="10000" step="1" value="2000" required /></label>
                       <label class="field"><span>最终高度（像素）</span><input id="target-height" name="targetHeight" type="number" min="100" max="10000" step="1" value="2000" required /></label>
                     </div>
-                    <p class="dimension-help">尺寸不符合GPT Image 2原生规则时，系统会自动选择最接近的合法画布，生成后再裁剪或缩放到你填写的最终像素。</p>
+                    <div class="form-grid two-cols">
+                      <label class="field"><span>生成质量</span><select id="generation-quality"><option value="low">Low · 基础</option><option value="medium">Medium · 标准</option><option value="high">High · 精细</option></select></label>
+                      <label class="field"><span>画布策略</span><select id="generation-mode"><option value="native">按交付尺寸选择生成画布</option><option value="economy">节省模式 · 最长边约 1024</option></select></label>
+                    </div>
+                    <p class="dimension-help">优先按目标比例和像素生成；画布尺寸不完全匹配时裁切适配，不再使用正方形补白。较大画布或较高质量会使用 VIP 通道，费用可能增加。</p>
                   </div>
                   <div class="upload-zone">
                     <input id="reference-files" type="file" accept="image/png,image/jpeg,image/webp" multiple />
@@ -444,6 +453,7 @@
                 <div class="quote-line"><span>交付内容</span><strong id="quote-pack">—</strong></div>
                 <div class="quote-line"><span>预计出图</span><strong id="quote-count">—</strong></div>
                 <div class="quote-line"><span>尺寸要求</span><strong id="quote-size">系统默认</strong></div>
+                <p id="quote-generation" class="generation-summary"></p>
                 <div class="quote-divider"></div>
                 <div class="quote-total"><span>预计扣除</span><div><strong id="quote-total">—</strong><small>积分</small></div></div>
                 <p class="quote-policy">按成功交付张数扣除积分，失败部分释放冻结积分。真实生图会消耗后台服务商账户余额。</p>
@@ -494,14 +504,6 @@
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="/app.js?v=27"></script>
+    <script type="module" src="/app.js?v=29"></script>
   </body>
 </html>
-
-
-
-
-
-
-
-

@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { generateWithGrsAI } from "./server/providers/grsai.mjs";
 import { resultRoot, startGenerationWorker } from "./server/generation-worker.mjs";
 import { analyzeMaterials } from "./server/material-analysis.mjs";
+import { resultArchive } from "./server/result-archive.mjs";
 import {
   assertCsrf,
   clearSessionCookie,
@@ -178,6 +179,23 @@ export async function buildApp() {
     return job;
   });
   app.get("/api/admin/overview", { preHandler: requireAdmin }, async () => getAdminOverview(db));
+  app.get("/api/jobs/:id/archive", { preHandler: authenticate }, async (request, reply) => {
+    const job = await getJob(db, request.auth.user, request.params.id);
+    if (!job) throw httpError(404, "任务不存在");
+    const stream = await resultArchive(job, request.auth.user.id);
+    return reply.type("application/zip").header("Cache-Control", "private, no-store").header("Content-Disposition", `attachment; filename="${job.id}.zip"; filename*=UTF-8''${encodeURIComponent(job.productName)}.zip`).send(stream);
+  });
+  app.post("/api/jobs/:id/acceptance", { preHandler: [authenticate, csrfGuard] }, async (request) => {
+    const job = await getJob(db, request.auth.user, request.params.id);
+    if (!job) throw httpError(404, "任务不存在");
+    if (!["completed", "failed"].includes(job.status) || !job.results.length) throw httpError(400, "任务结束后才能记录验收");
+    const keys = ["appearance", "text", "style", "download"];
+    if (keys.some((key) => typeof request.body?.[key] !== "boolean")) throw httpError(400, "请填写完整验收项");
+    const technicalPassed = job.status === "completed" && job.results.length === job.imageCount && job.results.every((result) => result.sizeMatched !== false);
+    const acceptance = { ...Object.fromEntries(keys.map((key) => [key, request.body[key]])), technicalPassed, notes: String(request.body.notes || "").slice(0, 2000), reviewedAt: new Date().toISOString(), state: technicalPassed && keys.every((key) => request.body[key]) ? "passed" : "needs-review" };
+    await db.query("UPDATE jobs SET acceptance=$1::jsonb WHERE id=$2 AND user_id=$3", [JSON.stringify(acceptance), job.id, request.auth.user.id]);
+    return acceptance;
+  });
   app.get("/api/jobs/:id/references/:uploadId", { preHandler: authenticate }, async (request, reply) => {
     const job = (await db.query("SELECT reference_upload_ids FROM jobs WHERE id=$1 AND user_id=$2", [request.params.id, request.auth.user.id])).rows[0];
     const ids = job ? (typeof job.reference_upload_ids === "string" ? JSON.parse(job.reference_upload_ids) : job.reference_upload_ids) : [];

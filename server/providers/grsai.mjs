@@ -1,13 +1,13 @@
 import sharp from "sharp";
 
-export async function generateWithGrsAI({ prompt, images = [] }, request = fetch) {
+export async function generateWithGrsAI({ prompt, images = [], size = "1024x1024", quality = "low", model = process.env.GRSAI_IMAGE_MODEL || "gpt-image-2" }, request = fetch) {
   if (!process.env.GRSAI_API_KEY) throw new Error("请先在 .env 填写 GRSAI_API_KEY 并重启服务");
   let response;
   try {
   response = await request(`${(process.env.GRSAI_BASE_URL || "https://grsai.dakka.com.cn").replace(/\/$/, "")}/v1/api/generate`, {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.GRSAI_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: process.env.GRSAI_IMAGE_MODEL || "gpt-image-2", prompt, images, aspectRatio: "1024x1024", quality: "low", replyType: "json" }),
+    body: JSON.stringify({ model, prompt, images, aspectRatio: size, quality, replyType: "json" }),
     signal: AbortSignal.timeout(600_000)
   });
   } catch (error) {
@@ -45,5 +45,6 @@ export async function generateWithGrsAI({ prompt, images = [] }, request = fetch
     chunks.push(value);
   }
   const buffer = await sharp(Buffer.concat(chunks), { limitInputPixels: 20_000_000 }).png().toBuffer();
-  return { buffer, usage: payload.usage || null, taskId: payload.id };
+  const metadata = await sharp(buffer).metadata();
+  return { buffer, usage: payload.usage || null, taskId: payload.id, width: metadata.width, height: metadata.height, model, requestedSize: size, quality };
 }

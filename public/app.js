@@ -5,6 +5,8 @@ const state = {
   sizePresetId: "amazon-square",
   targetWidth: 2000,
   targetHeight: 2000,
+  quality: "low",
+  generationMode: "native",
   currentJobId: null,
   quote: null,
   quickQuote: null,
@@ -502,6 +504,12 @@ function bindUploadPicker(inputId, noteId, quick = false) {
 }
 
 function bindProjectControls() {
+  for (const id of ["#generation-quality", "#generation-mode"]) $(id).addEventListener("change", () => {
+    state.quality = $("#generation-quality").value;
+    state.generationMode = $("#generation-mode").value;
+    updateQuote();
+  });
+  for (const id of ["#quick-size", "#quick-quality"]) $(id).addEventListener("change", updateQuickQuote);
   $$('[data-create-mode]').forEach((button) => button.addEventListener("click", () => setCreateMode(button.dataset.createMode)));
 
   $("#pack-grid").addEventListener("click", (event) => {
@@ -537,25 +545,33 @@ function bindProjectControls() {
   $("#quick-project-form").addEventListener("submit", submitQuickProject);
 }
 
+let quoteVersion = 0;
+let quickQuoteVersion = 0;
 async function updateQuote() {
+  const version = ++quoteVersion;
   try {
-    state.quote = await api("/api/quote", {
+    const quotation = await api("/api/quote", {
       method: "POST",
       body: JSON.stringify({
         packId: state.selectedPack,
         imageCount: state.imageCount,
         sizePresetId: state.sizePresetId,
         targetWidth: state.targetWidth,
-        targetHeight: state.targetHeight
+        targetHeight: state.targetHeight,
+        quality: state.quality,
+        generationMode: state.generationMode
       })
     });
+    if (version !== quoteVersion) return;
+    state.quote = quotation;
     const pack = getPack();
     $("#quote-pack").textContent = pack.name;
     $("#quote-count").textContent = `${state.quote.imageCount} 张`;
     const plan = state.quote.dimensionPlan;
     $("#quote-size").textContent = `${plan.targetWidth}×${plan.targetHeight} px`;
-    $("#dimension-status-badge").textContent = state.data.generationProvider === "grsai" ? "测试画布" : plan.modeLabel;
-    $("#dimension-status-copy").textContent = state.data.generationProvider === "grsai" ? "GrsAI 当前使用 1024×1024、low 生成，再等比适配到交付尺寸；放大不增加原生细节。" : `${plan.note}${plan.experimental ? "；高清尺寸，生成时间和成本可能更高" : ""}`;
+    $("#dimension-status-badge").textContent = state.data.generationProvider === "grsai" ? "实际请求画布" : plan.modeLabel;
+    $("#dimension-status-copy").textContent = state.data.generationProvider === "grsai" ? state.quote.generationSettings.note : plan.note;
+    $("#quote-generation").textContent = `${state.quote.generationSettings.note}；${state.quote.generationSettings.waitEstimate}。${state.quote.pricingNote}`;
     $(".dimension-status").classList.toggle("is-adapted", plan.requiresPostProcessing);
     $("#quote-total").textContent = formatNumber(state.quote.total);
   } catch (error) {
@@ -564,22 +580,42 @@ async function updateQuote() {
 }
 
 async function updateQuickQuote() {
+  const version = ++quickQuoteVersion;
   try {
-    state.quickQuote = await api("/api/quote", {
+    const quotation = await api("/api/quote", {
       method: "POST",
       body: JSON.stringify({
         packId: "listing6",
         imageCount: 7,
         sizePresetId: "amazon-square",
-        targetWidth: 2000,
-        targetHeight: 2000
+        targetWidth: Number($("#quick-size").value),
+        targetHeight: Number($("#quick-size").value),
+        quality: $("#quick-quality").value
       })
     });
+    if (version !== quickQuoteVersion) return;
+    state.quickQuote = quotation;
     $("#quick-cost").textContent = formatNumber(state.quickQuote.total);
+    $("#quick-generation-summary").textContent = `${state.quickQuote.generationSettings.note}；${state.quickQuote.generationSettings.waitEstimate}。${state.quickQuote.pricingNote}`;
   } catch (error) {
     $("#quick-cost").textContent = "—";
     showToast(error.message);
   }
+}
+
+function confirmGeneration(quotation, title) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "generation-confirmation";
+    const settings = quotation.generationSettings;
+    dialog.innerHTML = `<h2>确认生成任务</h2><p>${escapeHtml(title)}</p><dl><dt>张数</dt><dd>${quotation.imageCount} 张，逐张生成</dd><dt>交付尺寸</dt><dd>${quotation.dimensionPlan.finalSize} px</dd><dt>请求画布与质量</dt><dd>${escapeHtml(settings.note)}</dd><dt>预计冻结积分</dt><dd>${formatNumber(quotation.total)}；仅成功交付部分扣除</dd><dt>预计等待</dt><dd>${escapeHtml(settings.waitEstimate)}</dd></dl><p class="muted">生成会消耗 GrsAI 账户余额。大尺寸或较高质量会使用相应通道，实际费用以服务商账单为准，不支持自动退回已成功生成的服务商费用。</p><p>${escapeHtml(quotation.pricingNote)}</p><div class="confirmation-actions"><button type="button" data-cancel-generation>返回修改</button><button type="button" data-confirm-generation>确认并开始生成</button></div>`;
+    let accepted = false;
+    dialog.querySelector("[data-cancel-generation]").addEventListener("click", () => dialog.close());
+    dialog.querySelector("[data-confirm-generation]").addEventListener("click", () => { accepted = true; dialog.close(); });
+    dialog.addEventListener("close", () => { dialog.remove(); resolve(accepted); }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
 }
 
 async function submitQuickProject(event) {
@@ -591,13 +627,16 @@ async function submitQuickProject(event) {
   button.disabled = true;
   uploadPickers.get("#quick-reference-files").busy(true);
   try {
+    const options = { packId: "listing6", imageCount: 7, targetWidth: Number($("#quick-size").value), targetHeight: Number($("#quick-size").value), quality: $("#quick-quality").value };
+    const quotation = await api("/api/quote", { method: "POST", body: JSON.stringify(options) });
+    if (!await confirmGeneration(quotation, "一键七张主副图")) return;
     button.textContent = "正在安全上传图片…";
     const referenceUploadIds = await uploadReferences(files);
     button.textContent = "正在创建七张套图任务…";
     const baseName = files[0].name.replace(/\.[^.]+$/, "").trim().slice(0, 70) || "铺货产品";
     const created = await api("/api/projects", {
       method: "POST",
-      body: JSON.stringify({ quickMode: true, productName: "一键生图 · " + baseName, referenceUploadIds })
+      body: JSON.stringify({ ...options, quickMode: true, productName: "一键生图 · " + baseName, referenceUploadIds })
     });
     await finishCreatedTask(created, created.job.generationProvider === "grsai" ? "真实生图任务已排队，将逐张生成七张图片并消耗 GrsAI 余额。" : "演示任务已创建。");
   } catch (error) {
@@ -616,9 +655,6 @@ async function submitProject(event) {
   uploadPickers.get("#reference-files").busy(true);
   button.textContent = "正在创建任务…";
   try {
-    button.textContent = "正在安全上传素材…";
-    const referenceUploadIds = await uploadReferences($("#reference-files").files);
-    button.textContent = "正在创建任务…";
     const payload = {
       productName: $("#product-name").value,
       marketplace: $("#marketplace").value,
@@ -630,8 +666,14 @@ async function submitProject(event) {
       sizePresetId: state.sizePresetId,
       targetWidth: state.targetWidth,
       targetHeight: state.targetHeight,
-      referenceUploadIds
+      quality: state.quality,
+      generationMode: state.generationMode
     };
+    const quotation = await api("/api/quote", { method: "POST", body: JSON.stringify(payload) });
+    if (!await confirmGeneration(quotation, payload.productName)) return;
+    button.textContent = "正在安全上传素材…";
+    payload.referenceUploadIds = await uploadReferences($("#reference-files").files);
+    button.textContent = "正在创建任务…";
     const created = await api("/api/projects", { method: "POST", body: JSON.stringify(payload) });
     await finishCreatedTask(created, created.job.generationProvider === "grsai" ? "真实生图任务已排队，将消耗 GrsAI 余额。" : "演示任务已创建。");
   } catch (error) {
@@ -697,11 +739,11 @@ function renderJobDetail(job) {
   const pack = getPack(job.packId);
   const dimensions = job.dimensionPlan || job.quote?.dimensionPlan;
   const dimensionLabel = dimensions
-    ? `${dimensions.targetWidth}×${dimensions.targetHeight} px · ${job.generationProvider === "grsai" ? "1024画布适配" : dimensions.modeLabel}`
+    ? `${dimensions.targetWidth}×${dimensions.targetHeight} px · ${job.generationProvider === "grsai" ? job.generationSettings ? job.generationSettings.size : "旧版1024画布适配" : dimensions.modeLabel}`
     : "系统默认";
   const downloadSize = dimensions ? `-${dimensions.targetWidth}x${dimensions.targetHeight}` : "";
   const results = job.results?.length ? `
-    <div class="panel-heading"><div><p class="eyebrow">DELIVERABLES</p><h3>生成结果</h3></div><span class="status-badge completed">已完成</span></div>
+    <div class="panel-heading"><div><p class="eyebrow">DELIVERABLES</p><h3>生成结果 · ${job.results.length}/${job.imageCount}</h3></div>${job.generationProvider === "grsai" && ["completed", "failed"].includes(job.status) ? `<a class="button button-small" href="/api/jobs/${encodeURIComponent(job.id)}/archive" download>整套 ZIP 下载</a>` : ""}</div>
     <div class="results-grid">${job.results.map((result, index) => `
       <article class="result-card">
         <img class="generated-preview-image" data-image-preview tabindex="0" role="button" aria-label="放大预览：${escapeHtml(result.slot)}" src="${result.url}" alt="${escapeHtml(result.slot)}" />
@@ -717,11 +759,27 @@ function renderJobDetail(job) {
       <div class="progress-bar"><i style="width:${job.progress}%"></i></div>
       <p class="muted">预计生成 ${job.quote.imageCount} 张 · 成功后扣除 ${formatNumber(job.quote.total)} 积分</p>
       <p class="muted">最终尺寸：${escapeHtml(dimensionLabel)}</p>
-      ${job.generationProvider === "grsai" ? '<p class="muted">1024×1024、low 生成，再等比适配到交付尺寸；放大不增加原生细节。</p>' : dimensions?.note ? `<p class="muted">${escapeHtml(dimensions.note)}</p>` : ""}
+      ${job.generationProvider === "grsai" ? `<p class="muted">${escapeHtml(job.generationSettings?.note || "旧版任务：1024×1024、low 生成后适配")}</p><p class="muted">${escapeHtml(job.generationSettings?.waitEstimate || "")}</p>` : dimensions?.note ? `<p class="muted">${escapeHtml(dimensions.note)}</p>` : ""}
     </div>
+    ${job.results?.some((result) => result.sizeMatched === false) ? `<p class="generation-size-warning">服务商返回像素与请求画布不同，系统已适配交付尺寸。请展开生成记录核对实际像素，并检查构图和清晰度；当前不能标记为完整验收通过。</p>` : ""}
     ${job.errorMessage ? `<p class="muted">${escapeHtml(job.errorMessage)}</p>` : ""}
     <section id="image-comparison"></section>
-    ${results}`;
+    ${results}
+    ${job.results?.length ? `<details class="generation-record"><summary>生成记录（请求参数 / 返回像素 / 用量 / 耗时）</summary><pre>${escapeHtml(JSON.stringify(job.results.map((result) => ({ slot: result.slot, requestedModel: result.modelId, requested: result.requestedSize, source: result.sourceWidth ? `${result.sourceWidth}×${result.sourceHeight}` : "旧任务未记录", delivered: `${result.width || dimensions?.targetWidth}×${result.height || dimensions?.targetHeight}`, requestedQuality: result.quality, elapsedSeconds: result.elapsedMs ? Math.round(result.elapsedMs / 1000) : null, sizeMatched: result.sizeMatched, usage: result.usage })), null, 2))}</pre></details>` : ""}
+    ${job.generationProvider === "grsai" && ["completed", "failed"].includes(job.status) && job.results.length ? `<form id="acceptance-form" class="acceptance-form"><h3>结果验收</h3><p>请对照原图及实际下载文件检查，勾选表示通过；未通过项保持不勾选并填写说明。</p>${[["appearance", "商品轮廓、孔位与配件一致"], ["text", "文字和参数准确，无虚构卖点"], ["style", "图位分工明确，整套视觉一致"], ["download", "已下载并确认文件格式及像素"]].map(([key, label]) => `<label><input type="checkbox" name="${key}" ${job.acceptance?.[key] ? "checked" : ""}> ${label}</label>`).join("")}<textarea name="notes" maxlength="2000" rows="3" placeholder="记录变形、文字错误或需要调整的图位">${escapeHtml(job.acceptance?.notes || "")}</textarea><button class="button button-small" type="submit">保存验收记录</button><span id="acceptance-status">${job.acceptance ? job.acceptance.state === "passed" ? "已记录：人工验收通过" : "已记录：待改进" : "尚未人工验收"}</span></form>` : ""}`;
+  $("#acceptance-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    try {
+      const payload = Object.fromEntries(["appearance", "text", "style", "download"].map((key) => [key, form.elements[key].checked]));
+      payload.notes = form.elements.notes.value;
+      job.acceptance = await api(`/api/jobs/${encodeURIComponent(job.id)}/acceptance`, { method: "POST", body: JSON.stringify(payload) });
+      $("#acceptance-status").textContent = job.acceptance.state === "passed" ? "已记录：人工验收通过" : "已记录：待改进";
+    } catch (error) { showToast(error.message); }
+    finally { button.disabled = false; }
+  });
   const references = job.referenceUploadIds || [];
   if (references.length) {
     const selected = comparisonSelection.get(job.id) || { reference: 0, result: 0 };

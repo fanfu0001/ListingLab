@@ -129,6 +129,8 @@ export async function migrateDatabase(db) {
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS generation_provider TEXT NOT NULL DEFAULT 'mock';
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS error_message TEXT NOT NULL DEFAULT '';
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS generation_plan JSONB;
+    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS generation_settings JSONB;
+    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS acceptance JSONB;
     CREATE TABLE IF NOT EXISTS material_analyses (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id),

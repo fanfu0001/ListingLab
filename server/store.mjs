@@ -6,6 +6,7 @@ import { createMockResults } from "./providers/mock.mjs";
 import { buildInternalPrompt } from "./prompt.mjs";
 import { attachUploadsToProject, resolveUploadPath, validateUserUploads } from "./uploads.mjs";
 import { clientError } from "./errors.mjs";
+import { generationOptions } from "./generation-options.mjs";
 
 function jsonValue(value, fallback) {
   if (value === null || value === undefined) return fallback;
@@ -60,6 +61,8 @@ function mapJob(row) {
     settled: Boolean(row.settled),
     generationProvider: row.generation_provider || "mock",
     errorMessage: row.error_message || "",
+    generationSettings: jsonValue(row.generation_settings, null),
+    acceptance: jsonValue(row.acceptance, null),
     results: jsonValue(row.results, []).map((result) => ({
       ...result,
       url: typeof result.url === "string"
@@ -76,14 +79,15 @@ function buildQuote(input, modelIds = selectBackendModelIds()) {
     imageCount: input.imageCount,
     modelIds
   });
+  const dimensionPlan = planImageDimensions({ packId: input.packId, presetId: input.sizePresetId, targetWidth: input.targetWidth, targetHeight: input.targetHeight });
+  const settings = generationOptions({ ...input, imageCount: baseQuote.imageCount }, dimensionPlan);
+  const qualityFactor = { low: 1, medium: 2, high: 4 }[settings.quality];
+  const sizeFactor = Math.max(1, settings.width * settings.height / (1024 * 1024));
+  const total = process.env.GENERATION_PROVIDER === "grsai" ? Math.ceil(baseQuote.total * qualityFactor * sizeFactor) : baseQuote.total;
   return {
     ...baseQuote,
-    dimensionPlan: planImageDimensions({
-      packId: input.packId,
-      presetId: input.sizePresetId,
-      targetWidth: input.targetWidth,
-      targetHeight: input.targetHeight
-    })
+    total, subtotal: total, discount: 0, generationSettings: settings, dimensionPlan,
+    pricingNote: "网站内测积分报价，按画布及质量估算；不是 GrsAI 账单，实际用量以返回记录为准。"
   };
 }
 
@@ -218,7 +222,7 @@ export async function bootstrap(db, user) {
     db.query(`
       SELECT
         COUNT(*)::int AS projects,
-        COALESCE(SUM(CASE WHEN status = 'completed' THEN image_count ELSE 0 END), 0)::int AS completed_images,
+        (SELECT COALESCE(SUM(jsonb_array_length(results)), 0)::int FROM jobs WHERE user_id=$1) AS completed_images,
         COUNT(*) FILTER (WHERE status = 'completed')::int AS completed_jobs,
         COUNT(*) FILTER (WHERE status = 'failed')::int AS failed_jobs
       FROM projects WHERE user_id = $1`, [user.id])
@@ -284,8 +288,8 @@ export async function createProject(db, user, input) {
     packId: "listing6",
     imageCount: analysis ? analysis.plan.slots.length : 7,
     sizePresetId: "amazon-square",
-    targetWidth: 2000,
-    targetHeight: 2000
+    targetWidth: Number(input.targetWidth) === 1024 ? 1024 : 2000,
+    targetHeight: Number(input.targetWidth) === 1024 ? 1024 : 2000
   } : input;
   const productName = String(analysis ? analysis.plan.productName : effectiveInput.productName || "").trim();
   if (!productName) throw clientError("请填写产品名称");
@@ -296,7 +300,8 @@ export async function createProject(db, user, input) {
   const projectQuote = buildQuote(effectiveInput, modelIds);
   if (analysis) projectQuote.slots = analysis.plan.slots.map((slot) => slot.title);
   const dimensionPlan = projectQuote.dimensionPlan;
-  const sizeRequirement = `最终交付 ${dimensionPlan.targetWidth}×${dimensionPlan.targetHeight} 像素；生成画布 ${dimensionPlan.apiWidth}×${dimensionPlan.apiHeight} 像素；所有主体、文字和卖点必须放在安全区域内，方便最终裁剪和缩放。`;
+  const canvas = provider === "grsai" ? projectQuote.generationSettings : { width: dimensionPlan.apiWidth, height: dimensionPlan.apiHeight };
+  const sizeRequirement = `最终交付 ${dimensionPlan.targetWidth}×${dimensionPlan.targetHeight} 像素；生成画布 ${canvas.width}×${canvas.height} 像素；所有主体、文字和卖点必须放在安全区域内，方便最终裁剪和缩放。`;
   const projectId = createId("prj");
   const jobId = createId("job");
   const marketplace = String(effectiveInput.marketplace || "美国站").slice(0, 30);
@@ -342,6 +347,7 @@ export async function createProject(db, user, input) {
       [jobId, user.id, projectId, productName, packId, projectQuote.imageCount, JSON.stringify(dimensionPlan), JSON.stringify(modelIds), sizeRequirement, JSON.stringify(projectQuote), internalPrompt, projectQuote.total, JSON.stringify(referenceUploadIds), quickMode]
     );
     await tx.query("UPDATE jobs SET generation_provider = $1 WHERE id = $2", [provider, jobId]);
+    if (provider === "grsai") await tx.query("UPDATE jobs SET generation_settings=$1::jsonb WHERE id=$2", [JSON.stringify(projectQuote.generationSettings), jobId]);
     if (analysis) await tx.query("UPDATE jobs SET generation_plan=$1::jsonb WHERE id=$2", [JSON.stringify({ ...analysis.plan, uploadIds: analysis.upload_ids }), jobId]);
   });
 
