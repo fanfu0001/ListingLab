@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="ListingLab 亚马逊视觉生成工作台" />
+    <title>ListingLab · 亚马逊视觉工作台</title>
+    <link rel="stylesheet" href="/styles.css?v=22" />
+  </head>
+  <body>
+    <div class="loading-screen" id="loading-screen">
+      <div class="loading-mark"><span></span><span></span><span></span></div>
+      <p>正在准备工作台</p>
+    </div>
+
+    <section class="landing-shell" id="landing-shell" hidden>
+      <header class="landing-nav">
+        <a class="landing-brand" href="#" data-public-home aria-label="ListingLab 首页">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40"><path d="M9 8h14a8 8 0 0 1 8 8v16H17a8 8 0 0 1-8-8V8Z"/><path d="M15 14h7a4 4 0 0 1 4 4v8h-7a4 4 0 0 1-4-4v-8Z"/></svg>
+          </span>
+          <span><strong>ListingLab</strong><small>AI 电商视觉工作室</small></span>
+        </a>
+        <nav class="landing-nav-links" aria-label="首页导航">
+          <button type="button" data-landing-scroll="landing-cases">案例</button>
+          <button type="button" data-landing-scroll="landing-process">如何使用</button>
+        </nav>
+        <div class="landing-auth-actions">
+          <button class="landing-login" type="button" data-public-auth="code-login">Log in</button>
+          <button class="landing-signup" type="button" data-public-auth="register">Sign up <span>↗</span></button>
+        </div>
+      </header>
+
+      <main>
+        <section class="landing-hero">
+          <div class="landing-hero-copy">
+            <p class="landing-overline"><span></span> AMAZON VISUAL CREATIVE STUDIO</p>
+            <h1>让好产品，<br/>先被<span>看见。</span></h1>
+            <p class="landing-hero-text">专为亚马逊卖家打造的 AI 视觉工作室。从真实产品图出发，生成完整、统一、有销售力的主图、副图与 A+。</p>
+            <div class="landing-hero-actions">
+              <button class="landing-cta" type="button" data-public-auth="register">免费开始创作 <span>→</span></button>
+              <button class="landing-secondary" type="button" data-landing-scroll="landing-cases">查看完整案例 <span>↓</span></button>
+            </div>
+            <div class="landing-hero-meta"><strong>1 + 6</strong><span>美国站默认套图<br/>1 张白底主图 · 6 张副图</span></div>
+          </div>
+          <div class="landing-hero-art" aria-label="ListingLab 多品类作品画廊">
+            <div class="landing-showcase-board">
+              <div class="landing-showcase-heading"><span>SELECTED PORTFOLIO</span><b>2026 / 01</b></div>
+              <figure class="landing-showcase-card showcase-main">
+                <div><img src="/cases/sets/set-4/image-1.png" alt="手工材料完整视觉案例" /></div>
+                <figcaption><span>CRAFT</span><strong>清透参数视觉</strong></figcaption>
+              </figure>
+              <figure class="landing-showcase-card showcase-top">
+                <div><img src="/cases/sets/set-1/image-1.png" alt="宠物用品完整视觉案例" /></div>
+                <figcaption><span>PET</span><strong>生活方式视觉</strong></figcaption>
+              </figure>
+              <figure class="landing-showcase-card showcase-bottom">
+                <div><img src="/cases/sets/set-2/image-1.png" alt="个护电器完整视觉案例" /></div>
+                <figcaption><span>BEAUTY</span><strong>功能卖点视觉</strong></figcaption>
+              </figure>
+              <div class="landing-showcase-stat"><span>06</span><p>PROJECTS<br/><b>36 FULL VISUALS</b></p></div>
+              <div class="landing-showcase-seal"><span>AI</span><small>VISUAL<br/>SYSTEM</small></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="landing-intro" id="landing-cases">
+          <p class="landing-section-no">01 / SELECTED WORK</p>
+          <div><h2>不是模板拼接，<br/>是完整的产品表达。</h2><p>下面每套案例都可以查看 6 张完整图片。点击左右箭头或圆点切换，画面保持原比例完整展示，不裁切产品和文字。</p></div>
+        </section>
+
+        <section class="landing-case-list" aria-label="精选案例">
+          <article class="landing-case-card" data-case-carousel>
+            <header><div><span>CASE 01</span><h3>宠物用品</h3></div><p>暖调生活方式 · 情绪价值</p></header>
+            <div class="landing-case-stage">
+              <img class="is-active" src="/cases/sets/set-1/image-1.png" alt="宠物用品案例第1张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-1/image-2.png" alt="宠物用品案例第2张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-1/image-3.png" alt="宠物用品案例第3张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-1/image-4.png" alt="宠物用品案例第4张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-1/image-5.png" alt="宠物用品案例第5张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-1/image-6.png" alt="宠物用品案例第6张" loading="lazy" data-case-slide />
+            </div>
+            <footer class="landing-carousel-controls"><button type="button" data-case-prev aria-label="上一张">←</button><div class="landing-case-dots" data-case-dots></div><span><b data-case-current>01</b> / 06</span><button type="button" data-case-next aria-label="下一张">→</button></footer>
+          </article>
+
+          <article class="landing-case-card" data-case-carousel>
+            <header><div><span>CASE 02</span><h3>个护电器</h3></div><p>功能说明 · 使用效果</p></header>
+            <div class="landing-case-stage">
+              <img class="is-active" src="/cases/sets/set-2/image-1.png" alt="个护电器案例第1张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-2/image-2.png" alt="个护电器案例第2张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-2/image-3.png" alt="个护电器案例第3张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-2/image-4.png" alt="个护电器案例第4张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-2/image-5.png" alt="个护电器案例第5张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-2/image-6.png" alt="个护电器案例第6张" loading="lazy" data-case-slide />
+            </div>
+            <footer class="landing-carousel-controls"><button type="button" data-case-prev aria-label="上一张">←</button><div class="landing-case-dots" data-case-dots></div><span><b data-case-current>01</b> / 06</span><button type="button" data-case-next aria-label="下一张">→</button></footer>
+          </article>
+
+          <article class="landing-case-card" data-case-carousel>
+            <header><div><span>CASE 03</span><h3>儿童运动</h3></div><p>高饱和配色 · 卖点聚焦</p></header>
+            <div class="landing-case-stage">
+              <img class="is-active" src="/cases/sets/set-3/image-1.png" alt="儿童运动案例第1张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-3/image-2.png" alt="儿童运动案例第2张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-3/image-3.png" alt="儿童运动案例第3张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-3/image-4.png" alt="儿童运动案例第4张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-3/image-5.png" alt="儿童运动案例第5张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-3/image-6.png" alt="儿童运动案例第6张" loading="lazy" data-case-slide />
+            </div>
+            <footer class="landing-carousel-controls"><button type="button" data-case-prev aria-label="上一张">←</button><div class="landing-case-dots" data-case-dots></div><span><b data-case-current>01</b> / 06</span><button type="button" data-case-next aria-label="下一张">→</button></footer>
+          </article>
+
+          <article class="landing-case-card" data-case-carousel>
+            <header><div><span>CASE 04</span><h3>手工材料</h3></div><p>清透参数 · 规格呈现</p></header>
+            <div class="landing-case-stage">
+              <img class="is-active" src="/cases/sets/set-4/image-1.png" alt="手工材料案例第1张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-4/image-2.png" alt="手工材料案例第2张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-4/image-3.png" alt="手工材料案例第3张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-4/image-4.png" alt="手工材料案例第4张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-4/image-5.png" alt="手工材料案例第5张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-4/image-6.png" alt="手工材料案例第6张" loading="lazy" data-case-slide />
+            </div>
+            <footer class="landing-carousel-controls"><button type="button" data-case-prev aria-label="上一张">←</button><div class="landing-case-dots" data-case-dots></div><span><b data-case-current>01</b> / 06</span><button type="button" data-case-next aria-label="下一张">→</button></footer>
+          </article>
+
+          <article class="landing-case-card" data-case-carousel>
+            <header><div><span>CASE 05</span><h3>厨房收纳</h3></div><p>柔和配色 · 容量说明</p></header>
+            <div class="landing-case-stage">
+              <img class="is-active" src="/cases/sets/set-5/image-1.png" alt="厨房收纳案例第1张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-5/image-2.png" alt="厨房收纳案例第2张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-5/image-3.png" alt="厨房收纳案例第3张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-5/image-4.png" alt="厨房收纳案例第4张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-5/image-5.png" alt="厨房收纳案例第5张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-5/image-6.png" alt="厨房收纳案例第6张" loading="lazy" data-case-slide />
+            </div>
+            <footer class="landing-carousel-controls"><button type="button" data-case-prev aria-label="上一张">←</button><div class="landing-case-dots" data-case-dots></div><span><b data-case-current>01</b> / 06</span><button type="button" data-case-next aria-label="下一张">→</button></footer>
+          </article>
+
+          <article class="landing-case-card" data-case-carousel>
+            <header><div><span>CASE 06</span><h3>儿童泳具</h3></div><p>场景营销 · 视觉记忆</p></header>
+            <div class="landing-case-stage">
+              <img class="is-active" src="/cases/sets/set-6/image-1.png" alt="儿童泳具案例第1张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-6/image-2.png" alt="儿童泳具案例第2张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-6/image-3.png" alt="儿童泳具案例第3张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-6/image-4.png" alt="儿童泳具案例第4张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-6/image-5.png" alt="儿童泳具案例第5张" loading="lazy" data-case-slide />
+              <img src="/cases/sets/set-6/image-6.png" alt="儿童泳具案例第6张" loading="lazy" data-case-slide />
+            </div>
+            <footer class="landing-carousel-controls"><button type="button" data-case-prev aria-label="上一张">←</button><div class="landing-case-dots" data-case-dots></div><span><b data-case-current>01</b> / 06</span><button type="button" data-case-next aria-label="下一张">→</button></footer>
+          </article>
+        </section>
+
+        <section class="landing-process" id="landing-process">
+          <div><p>02 / SIMPLE PROCESS</p><h2>从一张产品图，<br/>到一套销售视觉。</h2></div>
+          <ol><li><span>01</span><strong>上传素材</strong><p>产品图或参考图均可</p></li><li><span>02</span><strong>选择方式</strong><p>精细设置或一键生图</p></li><li><span>03</span><strong>获得整套结果</strong><p>主图、副图和 A+ 统一输出</p></li></ol>
+        </section>
+
+        <section class="landing-final-cta">
+          <p>READY TO CREATE?</p><h2>让下一套图片，<br/>从这里开始。</h2><button type="button" data-public-auth="register">Sign up free <span>↗</span></button>
+        </section>
+      </main>
+
+      <footer class="landing-footer"><div class="landing-brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M9 8h14a8 8 0 0 1 8 8v16H17a8 8 0 0 1-8-8V8Z"/><path d="M15 14h7a4 4 0 0 1 4 4v8h-7a4 4 0 0 1-4-4v-8Z"/></svg></span><span><strong>ListingLab</strong><small>AI 电商视觉工作室</small></span></div><p>© 2026 ListingLab · 为中国跨境卖家打造</p></footer>
+    </section>
+
+    <section class="auth-shell" id="auth-shell" hidden>
+      <div class="auth-visual">
+        <a class="brand auth-brand" href="#" aria-label="ListingLab">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40"><path d="M9 8h14a8 8 0 0 1 8 8v16H17a8 8 0 0 1-8-8V8Z"/><path d="M15 14h7a4 4 0 0 1 4 4v8h-7a4 4 0 0 1-4-4v-8Z"/></svg>
+          </span>
+          <span><strong>ListingLab</strong><small>亚马逊视觉工作台</small></span>
+        </a>
+        <div class="auth-visual-copy">
+          <span>AMAZON VISUAL WORKSPACE</span>
+          <h1>你的素材、项目和积分，<br/>只属于你的账号。</h1>
+          <p>手机号登录 · 项目独立保存 · 积分流水可追踪 · 管理员权限隔离</p>
+        </div>
+        <div class="auth-security-list"><span>✓ 登录会话加密</span><span>✓ 用户数据隔离</span><span>✓ 操作留痕</span></div>
+      </div>
+
+      <div class="auth-side">
+        <div class="auth-card">
+          <button class="auth-back-home" type="button" data-public-home>← 返回首页</button>
+          <div class="auth-heading"><p class="eyebrow">ACCOUNT ACCESS</p><h2>欢迎使用 ListingLab</h2><p>开发阶段使用测试验证码，不会发送真实短信。</p></div>
+          <div class="auth-tabs" role="tablist">
+            <button class="is-active" type="button" data-auth-tab="code-login">验证码登录</button>
+            <button type="button" data-auth-tab="password-login">密码登录</button>
+            <button type="button" data-auth-tab="register">注册</button>
+          </div>
+
+          <form class="auth-form is-active" id="code-login-form" data-auth-panel="code-login">
+            <label class="field"><span>手机号</span><input id="login-code-phone" inputmode="numeric" autocomplete="tel" maxlength="11" placeholder="请输入中国大陆手机号" required /></label>
+            <label class="field"><span>验证码</span><div class="code-input-row"><input id="login-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6位验证码" required /><button class="code-button" type="button" data-send-code="login" data-phone-input="login-code-phone">获取验证码</button></div></label>
+            <button class="button button-primary full" type="submit">登录工作台 <span>→</span></button>
+          </form>
+
+          <form class="auth-form" id="password-login-form" data-auth-panel="password-login">
+            <label class="field"><span>手机号</span><input id="login-password-phone" inputmode="numeric" autocomplete="username" maxlength="11" placeholder="请输入手机号" required /></label>
+            <label class="field"><span>密码</span><input id="login-password" type="password" autocomplete="current-password" minlength="8" maxlength="128" placeholder="请输入密码" required /></label>
+            <button class="button button-primary full" type="submit">密码登录 <span>→</span></button>
+          </form>
+
+          <form class="auth-form" id="register-form" data-auth-panel="register">
+            <label class="field"><span>工作室或昵称</span><input id="register-name" autocomplete="nickname" maxlength="40" placeholder="例如：HCX工作室" required /></label>
+            <label class="field"><span>手机号</span><input id="register-phone" inputmode="numeric" autocomplete="tel" maxlength="11" placeholder="请输入中国大陆手机号" required /></label>
+            <label class="field"><span>验证码</span><div class="code-input-row"><input id="register-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6位验证码" required /><button class="code-button" type="button" data-send-code="register" data-phone-input="register-phone">获取验证码</button></div></label>
+            <label class="field"><span>登录密码 <small>选填</small></span><input id="register-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="设置后可使用密码登录" /></label>
+            <label class="auth-consent"><input id="register-consent" type="checkbox" required /><span>我已阅读并同意 <a href="/terms.html" target="_blank">《用户协议》</a> 和 <a href="/privacy.html" target="_blank">《隐私政策》</a></span></label>
+            <button class="button button-primary full" type="submit">创建账号 <span>→</span></button>
+          </form>
+
+          <div class="dev-code-hint" id="dev-code-hint" hidden></div>
+          <p class="auth-footnote">登录即代表当前设备可以访问该账号下的素材、项目和积分记录。</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="app-shell" id="app-shell" hidden>
+      <aside class="sidebar">
+        <a class="brand" href="#dashboard" aria-label="ListingLab 首页">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40"><path d="M9 8h14a8 8 0 0 1 8 8v16H17a8 8 0 0 1-8-8V8Z"/><path d="M15 14h7a4 4 0 0 1 4 4v8h-7a4 4 0 0 1-4-4v-8Z"/></svg>
+          </span>
+          <span><strong>ListingLab</strong><small>亚马逊视觉工作台</small></span>
+        </a>
+
+        <nav class="nav-list" aria-label="主要导航">
+          <button class="nav-item is-active" data-view="dashboard" type="button">
+            <span class="nav-icon">⌂</span><span>工作台</span>
+          </button>
+          <button class="nav-item nav-primary" data-view="create" type="button">
+            <span class="nav-icon">＋</span><span>新建项目</span>
+          </button>
+          <button class="nav-item" data-view="tasks" type="button">
+            <span class="nav-icon">◫</span><span>任务中心</span><span class="nav-count" id="nav-task-count">0</span>
+          </button>
+          <button class="nav-item" data-view="credits" type="button">
+            <span class="nav-icon">◎</span><span>积分中心</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-section" id="admin-nav-section" hidden>
+          <span class="sidebar-label">管理</span>
+          <button class="nav-item" data-view="admin" type="button">
+            <span class="nav-icon">⚙</span><span>运营后台</span>
+          </button>
+        </div>
+
+        <div class="sidebar-card">
+          <span class="pulse-dot"></span>
+          <div><strong>图片创作工作台</strong><small>任务按账号独立保存</small></div>
+        </div>
+      </aside>
+
+      <main class="main-area">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow" id="page-eyebrow">OVERVIEW</p>
+            <h1 id="page-title">今天想做什么产品？</h1>
+          </div>
+          <div class="topbar-actions">
+            <button class="credit-pill" type="button" data-view="credits" aria-label="查看积分">
+              <span>可用积分</span><strong id="top-balance">—</strong><b>积分</b>
+            </button>
+            <div class="account-control">
+              <button class="avatar" id="account-menu-button" type="button" aria-label="账号菜单">—</button>
+              <div class="account-menu" id="account-menu" hidden>
+                <strong id="account-menu-name">—</strong>
+                <span id="account-menu-phone">—</span>
+                <small id="account-menu-role">普通用户</small>
+                <button type="button" id="logout-button">退出登录</button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <div class="view-container">
+          <section class="view is-active" id="view-dashboard" data-page-title="今天想做什么产品？" data-page-eyebrow="OVERVIEW">
+            <div class="hero-card">
+              <div class="hero-copy">
+                <span class="tag tag-light">AMAZON VISUAL CREATIVE STUDIO</span>
+                <h2>让每一张产品图，<br/><em>都为转化服务。</em></h2>
+                <p>上传真实产品素材，自行选择图片类型和张数。系统会把主图、副图和 A+ 拆开生成，并保持统一视觉。</p>
+                <div class="hero-actions">
+                  <button class="button button-light" type="button" data-view="create">创建第一套图片 <span>→</span></button>
+                  <button class="text-button" type="button" data-view="credits">查看积分明细</button>
+                </div>
+              </div>
+              <div class="hero-visual" aria-label="产品图片构成示意">
+                <div class="visual-orbit orbit-one"></div><div class="visual-orbit orbit-two"></div>
+                <div class="product-shape"><span></span><i></i><b></b></div>
+                <div class="floating-label label-one">1:1 主图</div>
+                <div class="floating-label label-two">张数自选</div>
+                <div class="floating-label label-three">A+ 模块</div>
+              </div>
+            </div>
+
+            <div class="stats-grid" id="stats-grid"></div>
+
+            <div class="content-grid">
+              <section class="panel recent-panel">
+                <div class="panel-heading">
+                  <div><p class="eyebrow">RECENT PROJECTS</p><h3>最近项目</h3></div>
+                  <button class="text-button dark" type="button" data-view="tasks">查看全部 →</button>
+                </div>
+                <div class="project-list" id="recent-projects"></div>
+              </section>
+
+            </div>
+          </section>
+
+          <section class="view" id="view-create" data-page-title="创建图片项目" data-page-eyebrow="NEW PROJECT">
+            <div class="create-mode-switch" aria-label="创建方式">
+              <button class="create-mode-option create-mode-standard is-active" type="button" data-create-mode="standard" aria-pressed="true">
+                <span class="create-mode-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6" /></svg>
+                </span>
+                <span class="create-mode-copy"><strong id="site-standard-title">标准创建</strong><small id="site-standard-description">尺寸、张数、卖点都能自由调整</small></span>
+                <span class="create-mode-tag" id="site-standard-tag">精细设置</span>
+              </button>
+              <button class="create-mode-option create-mode-quick" type="button" data-create-mode="quick" aria-pressed="false">
+                <span class="create-mode-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="m13 2-8 12h7l-1 8 8-12h-7l1-8Z" /></svg>
+                </span>
+                <span class="create-mode-copy"><strong id="site-quick-title">铺货一键生图</strong><small id="site-quick-description">只上传产品图，其他交给系统处理</small></span>
+                <span class="create-mode-tag" id="site-quick-tag">极速模式</span>
+              </button>
+            </div>
+
+            <form id="quick-project-form" class="quick-create-panel" hidden>
+              <div class="quick-create-copy">
+                <p class="eyebrow">ONE-CLICK GENERATION</p>
+                <h2 id="site-quick-hero-title">上传产品图，剩下的交给系统</h2>
+                <p id="site-quick-hero-description">上传商品参考图，使用 GPT Image 2 按七个图位的不同提示词逐张生成，最终交付 2000×2000 像素。</p>
+                <div class="quick-defaults"><span>美国站</span><span>1 张白底主图</span><span>6 张副图</span><span>2000×2000</span><span>GPT Image 2 出图</span></div>
+                <p>包含白底主图、核心外观、结构展示、场景展示、轮廓比例、表面细节和部件总览。不确定的用途采用中性背景，不凭空标注尺寸、性能或包装内容。</p>
+                <p>当前为 1024×1024 生成后适配至 2000×2000，并非原生 2K。整套逐张生成，实际商品细节与英文文案需人工核对。</p>
+              </div>
+              <div class="quick-upload-card">
+                <div class="upload-zone quick-upload-zone">
+                  <input id="quick-reference-files" type="file" accept="image/jpeg,image/png,image/webp" multiple required />
+                  <label for="quick-reference-files"><span class="upload-icon">↑</span><strong>点击选择产品图或参考图</strong><small id="quick-upload-note">支持 JPG、PNG、WEBP，一次最多 10 张</small></label>
+                </div>
+                <div class="quick-action-row">
+                  <div><span>预计消耗</span><strong><b id="quick-cost">—</b> 积分</strong></div>
+                  <button class="button button-primary" id="quick-submit-project" type="submit" disabled>上传并一键生成 <span>→</span></button>
+                </div>
+                <p class="quick-policy">提交后直接调用 GrsAI 生成七张图片，消耗服务商余额；网站积分按成功交付张数结算，失败部分释放冻结积分。</p>
+              </div>
+            </form>
+
+            <form id="project-form" class="create-layout">
+              <div class="form-main">
+                <section class="panel form-section">
+                  <div class="section-number">01</div>
+                  <div class="section-copy">
+                    <p class="eyebrow">PRODUCT BRIEF</p>
+                    <h3>先告诉我们是什么产品</h3>
+                    <p>信息越准确，产品外观和卖点越不容易跑偏。</p>
+                  </div>
+                  <div class="form-grid two-cols">
+                    <label class="field"><span>产品名称 <b>*</b></span><input id="product-name" name="productName" required placeholder="例如：户外折叠露营灯" /></label>
+                    <label class="field"><span>目标站点</span><select id="marketplace" name="marketplace"><option>美国站</option><option>英国站</option><option>德国站</option><option>法国站</option><option>日本站</option></select></label>
+                    <label class="field"><span>产品品类</span><input id="category" name="category" placeholder="例如：Outdoor Lighting" /></label>
+                    <label class="field"><span>目标人群</span><input id="audience" name="audience" placeholder="例如：欧美露营爱好者" /></label>
+                  </div>
+                  <label class="field"><span>核心卖点 <small>选填</small></span><textarea id="selling-points" name="sellingPoints" rows="4" placeholder="不填写也可以。填写时建议每行一个卖点，例如：&#10;可折叠，便于收纳&#10;三档亮度&#10;USB-C 充电"></textarea></label>
+                  <div class="size-config-card">
+                    <div class="form-grid two-cols">
+                      <label class="field"><span>图片尺寸方案 <b>*</b></span><select id="size-preset" name="sizePresetId"></select></label>
+                      <div class="dimension-status"><span id="dimension-status-badge">GPT原生尺寸</span><small id="dimension-status-copy">系统正在计算生成尺寸</small></div>
+                    </div>
+                    <div class="form-grid two-cols dimension-inputs">
+                      <label class="field"><span>最终宽度（像素）</span><input id="target-width" name="targetWidth" type="number" min="100" max="10000" step="1" value="2000" required /></label>
+                      <label class="field"><span>最终高度（像素）</span><input id="target-height" name="targetHeight" type="number" min="100" max="10000" step="1" value="2000" required /></label>
+                    </div>
+                    <p class="dimension-help">尺寸不符合GPT Image 2原生规则时，系统会自动选择最接近的合法画布，生成后再裁剪或缩放到你填写的最终像素。</p>
+                  </div>
+                  <div class="upload-zone">
+                    <input id="reference-files" type="file" accept="image/png,image/jpeg,image/webp" multiple />
+                    <label for="reference-files">
+                      <span class="upload-icon">↥</span>
+                      <strong>上传真实产品图和参考图</strong>
+                      <small id="upload-note">支持 JPG、PNG、WEBP，建议 3–8 张</small>
+                    </label>
+                  </div>
+                  <div class="check-row">
+                    <label><input type="checkbox" checked /><span>保持产品外观、颜色与结构一致</span></label>
+                    <label><input type="checkbox" checked /><span>按全新构图设计，不照搬竞品</span></label>
+                  </div>
+                </section>
+
+                <section class="panel form-section">
+                  <div class="section-number">02</div>
+                  <div class="section-copy">
+                    <p class="eyebrow">OUTPUT PACK</p>
+                    <h3>选择要交付的图片</h3>
+                    <p>主图和副图使用不同规范，不会再混在一条提示词里。</p>
+                  </div>
+                  <div class="pack-grid" id="pack-grid"></div>
+                  <div class="image-count-box">
+                    <label class="field" for="image-count">
+                      <span>生成张数 <b>*</b></span>
+                      <select id="image-count" name="imageCount">
+                        <option value="1">1 张</option>
+                        <option value="2">2 张</option>
+                        <option value="3">3 张</option>
+                        <option value="4">4 张</option>
+                        <option value="5">5 张</option>
+                        <option value="6">6 张</option>
+                        <option value="7" selected>7 张</option>
+                        <option value="8">8 张</option>
+                        <option value="9">9 张</option>
+                        <option value="10">10 张</option>
+                        <option value="11">11 张</option>
+                        <option value="12">12 张</option>
+                        <option value="13">13 张</option>
+                        <option value="14">14 张</option>
+                        <option value="15">15 张</option>
+                        <option value="16">16 张</option>
+                        <option value="17">17 张</option>
+                        <option value="18">18 张</option>
+                        <option value="19">19 张</option>
+                        <option value="20">20 张</option>
+                        <option value="21">21 张</option>
+                        <option value="22">22 张</option>
+                        <option value="23">23 张</option>
+                        <option value="24">24 张</option>
+                        <option value="25">25 张</option>
+                        <option value="26">26 张</option>
+                        <option value="27">27 张</option>
+                        <option value="28">28 张</option>
+                        <option value="29">29 张</option>
+                        <option value="30">30 张</option>
+                      </select>
+                      <small>可以选择 1–30 张，积分按实际张数计算。</small>
+                    </label>
+                  </div>
+                </section>
+              </div>
+
+              <aside class="quote-card">
+                <div class="quote-head"><p class="eyebrow">ORDER SUMMARY</p><h3>本次预计</h3></div>
+                <div class="quote-line"><span>交付内容</span><strong id="quote-pack">—</strong></div>
+                <div class="quote-line"><span>预计出图</span><strong id="quote-count">—</strong></div>
+                <div class="quote-line"><span>尺寸要求</span><strong id="quote-size">系统默认</strong></div>
+                <div class="quote-divider"></div>
+                <div class="quote-total"><span>预计扣除</span><div><strong id="quote-total">—</strong><small>积分</small></div></div>
+                <p class="quote-policy">按成功交付张数扣除积分，失败部分释放冻结积分。真实生图会消耗后台服务商账户余额。</p>
+                <button class="button button-primary full" id="submit-project" type="submit">提交生成任务 <span>→</span></button>
+                <p class="secure-note">● 素材仅用于本次生成任务</p>
+              </aside>
+            </form>
+          </section>
+
+          <section class="view" id="view-tasks" data-page-title="任务与生成结果" data-page-eyebrow="PRODUCTION QUEUE">
+            <div class="tasks-layout">
+              <section class="panel">
+                <div class="panel-heading"><div><p class="eyebrow">JOBS</p><h3>任务列表</h3></div><button class="button button-small" type="button" data-view="create">＋ 新建</button></div>
+                <div id="job-list" class="job-list"></div>
+              </section>
+              <section class="panel job-detail" id="job-detail">
+                <div class="empty-state"><span>◫</span><h3>选择一个任务</h3><p>这里会显示生成进度和图片结果。</p></div>
+              </section>
+            </div>
+          </section>
+
+          <section class="view" id="view-credits" data-page-title="积分中心" data-page-eyebrow="BILLING & CREDITS">
+            <div class="balance-hero">
+              <div><p>当前可用积分</p><strong id="credit-balance">—</strong><span>积分不设有效期 · 失败自动退回</span></div>
+              <button class="button button-light" type="button" id="recharge-button">充值积分</button>
+            </div>
+            <div class="content-grid credits-grid">
+              <section class="panel"><div class="panel-heading"><div><p class="eyebrow">LEDGER</p><h3>积分明细</h3></div></div><div class="ledger-list" id="ledger-list"></div></section>
+              <aside class="panel billing-note"><p class="eyebrow">PRICING LOGIC</p><h3>价格透明，不用猜</h3><ul><li>积分按用户选择的图片张数计算</li><li>生成前明确显示预计扣除</li><li>成功结果才会结算</li><li>接口失败不会扣除积分</li></ul></aside>
+            </div>
+          </section>
+
+          <section class="view" id="view-admin" data-page-title="运营后台" data-page-eyebrow="ADMIN CONSOLE">
+            <div class="admin-strip"><span>内测环境</span><p>模型、订单和积分数据均为演示；真实接口密钥不会显示在前端。</p></div>
+            <div class="admin-metrics" id="admin-metrics"></div>
+            <section class="panel">
+              <div class="panel-heading"><div><p class="eyebrow">PROVIDERS</p><h3>模型使用情况</h3></div><span class="muted">模型由后台自动分配，用户前台不可选择</span></div>
+              <div class="provider-table" id="provider-table"></div>
+            </section>
+            <section class="panel admin-users-panel">
+              <div class="panel-heading"><div><p class="eyebrow">USERS</p><h3>最近注册用户</h3></div><span class="muted">手机号已脱敏</span></div>
+              <div class="admin-user-table" id="admin-user-table"></div>
+            </section>
+          </section>
+
+        </div>
+      </main>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/app.js?v=27"></script>
+  </body>
+</html>
+
+
+
+
+
+
+
+

@@ -1,0 +1,398 @@
+import { calculateQuote, getRuntimeModels, PACKS, selectBackendModelIds } from "./catalog.mjs";
+import { planImageDimensions, SIZE_PRESETS } from "./dimensions.mjs";
+import { createId, writeAudit } from "./db.mjs";
+import { maskPhone } from "./auth.mjs";
+import { createMockResults } from "./providers/mock.mjs";
+import { buildInternalPrompt } from "./prompt.mjs";
+import { attachUploadsToProject, resolveUploadPath, validateUserUploads } from "./uploads.mjs";
+import { clientError } from "./errors.mjs";
+
+function jsonValue(value, fallback) {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value === "string") {
+    try { return JSON.parse(value); } catch { return fallback; }
+  }
+  return value;
+}
+
+function iso(value) {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+function statusLabel(status) {
+  return { queued: "排队中", analyzing: "分析产品", generating: "生成图片", completed: "已完成", failed: "失败" }[status] || status;
+}
+
+function mapProject(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    marketplace: row.marketplace,
+    packId: row.pack_id,
+    imageCount: Number(row.image_count),
+    dimensionPlan: jsonValue(row.dimension_plan, {}),
+    modelIds: jsonValue(row.model_ids, []),
+    status: row.status,
+    sellingPoints: row.selling_points,
+    sizeRequirement: row.size_requirement,
+    referenceUploadIds: jsonValue(row.reference_upload_ids, []),
+    quickMode: Boolean(row.quick_mode),
+    createdAt: iso(row.created_at)
+  };
+}
+
+function mapJob(row) {
+  return {
+    id: row.id,
+    projectId: row.project_id,
+    productName: row.product_name,
+    packId: row.pack_id,
+    imageCount: Number(row.image_count),
+    dimensionPlan: jsonValue(row.dimension_plan, {}),
+    modelIds: jsonValue(row.model_ids, []),
+    sizeRequirement: row.size_requirement,
+    referenceUploadIds: jsonValue(row.reference_upload_ids, []),
+    quickMode: Boolean(row.quick_mode),
+    quote: jsonValue(row.quote, {}),
+    status: row.status,
+    statusLabel: row.status_label || statusLabel(row.status),
+    progress: Number(row.progress),
+    settled: Boolean(row.settled),
+    generationProvider: row.generation_provider || "mock",
+    errorMessage: row.error_message || "",
+    results: jsonValue(row.results, []).map((result) => ({
+      ...result,
+      url: typeof result.url === "string"
+        ? result.url.replace(/^\/demo\/result\/(\d+\.svg\?)/, `/demo/result/${encodeURIComponent(row.id)}/$1`)
+        : result.url
+    })),
+    createdAt: iso(row.created_at)
+  };
+}
+
+function buildQuote(input, modelIds = selectBackendModelIds()) {
+  const baseQuote = calculateQuote({
+    packId: input.packId,
+    imageCount: input.imageCount,
+    modelIds
+  });
+  return {
+    ...baseQuote,
+    dimensionPlan: planImageDimensions({
+      packId: input.packId,
+      presetId: input.sizePresetId,
+      targetWidth: input.targetWidth,
+      targetHeight: input.targetHeight
+    })
+  };
+}
+
+export function quote(input) {
+  return buildQuote(input);
+}
+
+async function refreshJob(db, userId, row) {
+  if (!row || ["completed", "failed"].includes(row.status)) return row;
+  if (row.generation_provider !== "mock") return row;
+  const elapsed = Date.now() - new Date(row.created_at).getTime();
+  let nextStatus = "queued";
+  let progress = 12;
+  if (elapsed >= 1_800 && elapsed < 4_200) {
+    nextStatus = "analyzing";
+    progress = 34;
+  } else if (elapsed >= 4_200 && elapsed < 8_000) {
+    nextStatus = "generating";
+    progress = 72;
+  } else if (elapsed >= 8_000) {
+    nextStatus = "completed";
+    progress = 100;
+  }
+
+  if (nextStatus !== "completed") {
+    await db.query(
+      `UPDATE jobs SET status = $1, status_label = $2, progress = $3
+       WHERE id = $4 AND user_id = $5 AND settled = FALSE`,
+      [nextStatus, statusLabel(nextStatus), progress, row.id, userId]
+    );
+    return (await db.query("SELECT * FROM jobs WHERE id = $1 AND user_id = $2", [row.id, userId])).rows[0];
+  }
+
+  const dimensionPlan = jsonValue(row.dimension_plan, {});
+  const modelIds = jsonValue(row.model_ids, []);
+  const quoteData = jsonValue(row.quote, {});
+  const results = createMockResults({
+    jobId: row.id,
+    slots: quoteData.slots || [],
+    modelIds,
+    productName: row.product_name,
+    internalPrompt: row.internal_prompt,
+    dimensionPlan
+  });
+
+  await db.transaction(async (tx) => {
+    const claimed = await tx.query(
+      `UPDATE jobs SET status = 'completed', status_label = '已完成', progress = 100,
+                       results = $1::jsonb, settled = TRUE
+       WHERE id = $2 AND user_id = $3 AND settled = FALSE
+       RETURNING reserved_credits, project_id, product_name, pack_id`,
+      [JSON.stringify(results), row.id, userId]
+    );
+    if (!claimed.rows.length) return;
+
+    const reservation = Number(claimed.rows[0].reserved_credits);
+    const walletResult = await tx.query("SELECT balance, frozen FROM wallets WHERE user_id = $1 FOR UPDATE", [userId]);
+    const wallet = walletResult.rows[0];
+    if (!wallet || Number(wallet.balance) < reservation) throw clientError("积分结算失败：余额不足");
+    const nextBalance = Number(wallet.balance) - reservation;
+    const nextFrozen = Math.max(0, Number(wallet.frozen) - reservation);
+    await tx.query(
+      "UPDATE wallets SET balance = $1, frozen = $2, updated_at = NOW() WHERE user_id = $3",
+      [nextBalance, nextFrozen, userId]
+    );
+    await tx.query(
+      `INSERT INTO credit_ledger (id, user_id, type, amount, balance_after, title, project_id)
+       VALUES ($1, $2, 'debit', $3, $4, $5, $6)`,
+      [
+        createId("led"),
+        userId,
+        -reservation,
+        nextBalance,
+        `${claimed.rows[0].product_name} · ${quoteData.imageCount}张${PACKS[claimed.rows[0].pack_id]?.shortName || "图片"}`,
+        claimed.rows[0].project_id
+      ]
+    );
+    await tx.query("UPDATE projects SET status = 'completed' WHERE id = $1 AND user_id = $2", [claimed.rows[0].project_id, userId]);
+  });
+
+  return (await db.query("SELECT * FROM jobs WHERE id = $1 AND user_id = $2", [row.id, userId])).rows[0];
+}
+
+export async function getAdminOverview(db) {
+  const metricsResult = await db.query(`
+    SELECT
+      (SELECT COUNT(*)::int FROM users) AS users,
+      (SELECT COUNT(*)::int FROM projects) AS projects,
+      (SELECT COUNT(*)::int FROM jobs WHERE status NOT IN ('completed', 'failed')) AS generating,
+      (SELECT COALESCE(ABS(SUM(amount)), 0)::int FROM credit_ledger
+       WHERE type = 'debit' AND created_at >= CURRENT_DATE) AS consumed_today
+  `);
+  const usersResult = await db.query(
+    `SELECT u.id, u.phone, u.display_name, u.role, u.status, u.created_at,
+            w.balance, w.frozen
+     FROM users u JOIN wallets w ON w.user_id = u.id
+     ORDER BY u.created_at DESC LIMIT 20`
+  );
+  const jobsResult = await db.query("SELECT model_ids, image_count FROM jobs");
+  const modelUsage = {};
+  for (const job of jobsResult.rows) {
+    const ids = jsonValue(job.model_ids, []);
+    for (const id of ids) modelUsage[id] = (modelUsage[id] || 0) + Math.round(Number(job.image_count) / Math.max(ids.length, 1));
+  }
+  return {
+    metrics: metricsResult.rows[0],
+    modelUsage,
+    users: usersResult.rows.map((row) => ({
+      id: row.id,
+      name: row.display_name,
+      phone: maskPhone(row.phone),
+      role: row.role,
+      status: row.status,
+      balance: Number(row.balance) - Number(row.frozen),
+      createdAt: iso(row.created_at)
+    }))
+  };
+}
+
+export async function bootstrap(db, user) {
+  const activeJobs = await db.query(
+    "SELECT * FROM jobs WHERE user_id = $1 AND status NOT IN ('completed', 'failed') ORDER BY created_at DESC",
+    [user.id]
+  );
+  for (const row of activeJobs.rows) await refreshJob(db, user.id, row);
+
+  const [walletResult, projectsResult, jobsResult, ledgerResult, countsResult] = await Promise.all([
+    db.query("SELECT balance, frozen FROM wallets WHERE user_id = $1", [user.id]),
+    db.query("SELECT * FROM projects WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100", [user.id]),
+    db.query("SELECT * FROM jobs WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100", [user.id]),
+    db.query("SELECT * FROM credit_ledger WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100", [user.id]),
+    db.query(`
+      SELECT
+        COUNT(*)::int AS projects,
+        COALESCE(SUM(CASE WHEN status = 'completed' THEN image_count ELSE 0 END), 0)::int AS completed_images,
+        COUNT(*) FILTER (WHERE status = 'completed')::int AS completed_jobs,
+        COUNT(*) FILTER (WHERE status = 'failed')::int AS failed_jobs
+      FROM projects WHERE user_id = $1`, [user.id])
+  ]);
+
+  const wallet = walletResult.rows[0] || { balance: 0, frozen: 0 };
+  const counts = countsResult.rows[0];
+  const finished = Number(counts.completed_jobs) + Number(counts.failed_jobs);
+  const successRate = finished ? `${((Number(counts.completed_jobs) / finished) * 100).toFixed(1)}%` : "—";
+  const models = user.role === "admin" ? getRuntimeModels() : [];
+  return {
+    account: {
+      id: user.id,
+      name: user.name,
+      phone: user.phone,
+      role: user.role,
+      balance: Number(wallet.balance) - Number(wallet.frozen),
+      totalBalance: Number(wallet.balance),
+      frozen: Number(wallet.frozen),
+      plan: user.role === "admin" ? "管理员" : "正式用户"
+    },
+    generationProvider: process.env.GENERATION_PROVIDER || "mock",
+    models,
+    packs: Object.values(PACKS),
+    sizePresets: SIZE_PRESETS,
+    projects: projectsResult.rows.map(mapProject),
+    jobs: jobsResult.rows.map(mapJob),
+    ledger: ledgerResult.rows.map((row) => ({
+      id: row.id,
+      type: row.type,
+      title: row.title,
+      amount: Number(row.amount),
+      balanceAfter: Number(row.balance_after),
+      createdAt: iso(row.created_at)
+    })),
+    stats: {
+      projects: Number(counts.projects),
+      completedImages: Number(counts.completed_images),
+      successRate,
+      savedHours: Math.round(Number(counts.completed_images) * 0.25)
+    },
+    ...(user.role === "admin" ? { admin: await getAdminOverview(db) } : {})
+  };
+}
+
+export async function createProject(db, user, input) {
+  const provider = process.env.GENERATION_PROVIDER || "mock";
+  if (provider !== "mock" && provider !== "grsai") throw clientError("生图服务配置无效");
+  if (provider === "grsai" && !process.env.GRSAI_API_KEY) throw clientError("GrsAI 密钥尚未配置");
+  const quickMode = Boolean(input.quickMode);
+  let analysis;
+  if (quickMode && provider === "grsai" && process.env.MATERIAL_ANALYSIS_ENABLED === "true") {
+    if (!input.analysisId || input.confirmedPlan !== true) throw clientError("请先分析素材并确认商品资料和套图方案");
+    const record = (await db.query("SELECT * FROM material_analyses WHERE id=$1 AND user_id=$2", [input.analysisId, user.id])).rows[0];
+    if (!record || record.project_id) throw clientError("分析方案不存在或已使用，请重新分析");
+    analysis = { ...record, plan: jsonValue(record.plan, {}), upload_ids: jsonValue(record.upload_ids, []) };
+    if (!analysis.plan.ready) throw clientError("素材仍有待确认问题，请补充资料后重新分析");
+    const ids = Array.isArray(input.referenceUploadIds) ? input.referenceUploadIds : [];
+    if (ids.length !== analysis.upload_ids.length || ids.some((id) => !analysis.upload_ids.includes(id))) throw clientError("素材已变化，请重新分析");
+  }
+  const effectiveInput = quickMode ? {
+    ...input,
+    packId: "listing6",
+    imageCount: analysis ? analysis.plan.slots.length : 7,
+    sizePresetId: "amazon-square",
+    targetWidth: 2000,
+    targetHeight: 2000
+  } : input;
+  const productName = String(analysis ? analysis.plan.productName : effectiveInput.productName || "").trim();
+  if (!productName) throw clientError("请填写产品名称");
+  if (productName.length > 100) throw clientError("产品名称不能超过100个字符");
+  const uploadRows = await validateUserUploads(db, user.id, effectiveInput.referenceUploadIds, { required: quickMode });
+  const referenceUploadIds = uploadRows.map((row) => row.id);
+  const modelIds = selectBackendModelIds();
+  const projectQuote = buildQuote(effectiveInput, modelIds);
+  if (analysis) projectQuote.slots = analysis.plan.slots.map((slot) => slot.title);
+  const dimensionPlan = projectQuote.dimensionPlan;
+  const sizeRequirement = `最终交付 ${dimensionPlan.targetWidth}×${dimensionPlan.targetHeight} 像素；生成画布 ${dimensionPlan.apiWidth}×${dimensionPlan.apiHeight} 像素；所有主体、文字和卖点必须放在安全区域内，方便最终裁剪和缩放。`;
+  const projectId = createId("prj");
+  const jobId = createId("job");
+  const marketplace = String(effectiveInput.marketplace || "美国站").slice(0, 30);
+  const packId = PACKS[effectiveInput.packId] ? effectiveInput.packId : "listing6";
+  const sellingPoints = String(effectiveInput.sellingPoints || "").slice(0, 2_000);
+  const internalPrompt = buildInternalPrompt({
+    productName,
+    marketplace,
+    category: input.category,
+    audience: input.audience,
+    sellingPoints: analysis ? analysis.plan.facts.map((fact) => fact.text).join("；") : sellingPoints,
+    sizeRequirement,
+    packId,
+    slots: projectQuote.slots
+  });
+
+  await db.transaction(async (tx) => {
+    if (analysis) {
+      const claimed = await tx.query("UPDATE material_analyses SET project_id=$1 WHERE id=$2 AND user_id=$3 AND project_id IS NULL RETURNING id", [projectId, analysis.id, user.id]);
+      if (!claimed.rows.length) throw clientError("方案已用于创建任务，请勿重复提交");
+    }
+    const walletResult = await tx.query("SELECT balance, frozen FROM wallets WHERE user_id = $1 FOR UPDATE", [user.id]);
+    const wallet = walletResult.rows[0];
+    const available = wallet ? Number(wallet.balance) - Number(wallet.frozen) : 0;
+    if (available < projectQuote.total) throw clientError("积分不足，请充值后再创建任务");
+    await tx.query(
+      "UPDATE wallets SET frozen = frozen + $1, updated_at = NOW() WHERE user_id = $2",
+      [projectQuote.total, user.id]
+    );
+    await tx.query(
+      `INSERT INTO projects
+       (id, user_id, name, marketplace, pack_id, image_count, dimension_plan, model_ids, status,
+        selling_points, size_requirement, reference_upload_ids, quick_mode)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, 'queued', $9, $10, $11::jsonb, $12)`,
+      [projectId, user.id, productName, marketplace, packId, projectQuote.imageCount, JSON.stringify(dimensionPlan), JSON.stringify(modelIds), sellingPoints, sizeRequirement, JSON.stringify(referenceUploadIds), quickMode]
+    );
+    await tx.query(
+      `INSERT INTO jobs
+       (id, user_id, project_id, product_name, pack_id, image_count, dimension_plan, model_ids,
+        size_requirement, quote, internal_prompt, reserved_credits, status, status_label, progress,
+        reference_upload_ids, quick_mode)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9, $10::jsonb, $11, $12, 'queued', '排队中', 8, $13::jsonb, $14)`,
+      [jobId, user.id, projectId, productName, packId, projectQuote.imageCount, JSON.stringify(dimensionPlan), JSON.stringify(modelIds), sizeRequirement, JSON.stringify(projectQuote), internalPrompt, projectQuote.total, JSON.stringify(referenceUploadIds), quickMode]
+    );
+    await tx.query("UPDATE jobs SET generation_provider = $1 WHERE id = $2", [provider, jobId]);
+    if (analysis) await tx.query("UPDATE jobs SET generation_plan=$1::jsonb WHERE id=$2", [JSON.stringify({ ...analysis.plan, uploadIds: analysis.upload_ids }), jobId]);
+  });
+
+  await attachUploadsToProject(db, user.id, projectId, referenceUploadIds);
+
+  await writeAudit(db, {
+    actorUserId: user.id,
+    action: "project.create",
+    targetType: "project",
+    targetId: projectId,
+    metadata: { jobId, credits: projectQuote.total }
+  });
+  const project = (await db.query("SELECT * FROM projects WHERE id = $1 AND user_id = $2", [projectId, user.id])).rows[0];
+  const job = (await db.query("SELECT * FROM jobs WHERE id = $1 AND user_id = $2", [jobId, user.id])).rows[0];
+  return { project: mapProject(project), job: mapJob(job) };
+}
+
+export async function getJob(db, user, id) {
+  const result = await db.query("SELECT * FROM jobs WHERE id = $1 AND user_id = $2", [id, user.id]);
+  if (!result.rows.length) return null;
+  return mapJob(await refreshJob(db, user.id, result.rows[0]));
+}
+
+export async function getGenerationPayload(db, user, id) {
+  const result = await db.query("SELECT * FROM jobs WHERE id = $1 AND user_id = $2", [id, user.id]);
+  const row = result.rows[0];
+  if (!row) return null;
+  const dimensionPlan = jsonValue(row.dimension_plan, {});
+  const quoteData = jsonValue(row.quote, {});
+  const referenceUploadIds = jsonValue(row.reference_upload_ids, []);
+  let references = [];
+  if (referenceUploadIds.length) {
+    const placeholders = referenceUploadIds.map((_, index) => `$${index + 2}`).join(", ");
+    const uploadResult = await db.query(
+      `SELECT id, original_name, storage_path, mime_type FROM uploads
+       WHERE user_id = $1 AND id IN (${placeholders}) ORDER BY created_at`,
+      [user.id, ...referenceUploadIds]
+    );
+    references = uploadResult.rows.map((upload) => ({
+      id: upload.id,
+      name: upload.original_name,
+      mimeType: upload.mime_type,
+      path: resolveUploadPath(upload.storage_path)
+    }));
+  }
+  return {
+    prompt: row.internal_prompt,
+    size: dimensionPlan.apiSize,
+    count: quoteData.imageCount,
+    dimensionPlan,
+    references,
+    quickMode: Boolean(row.quick_mode)
+  };
+}

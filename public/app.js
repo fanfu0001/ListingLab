@@ -1,0 +1,871 @@
+const state = {
+  data: null,
+  selectedPack: "listing6",
+  imageCount: 7,
+  sizePresetId: "amazon-square",
+  targetWidth: 2000,
+  targetHeight: 2000,
+  currentJobId: null,
+  quote: null,
+  quickQuote: null,
+  createMode: "standard",
+  pollTimer: null,
+  auth: null,
+  existingSession: null,
+  csrfToken: null,
+  landingControlsBound: false,
+  authControlsBound: false,
+  workspaceControlsBound: false
+};
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+function bindImagePreview() {
+  const dialog = document.createElement("dialog");
+  dialog.className = "image-lightbox";
+  dialog.setAttribute("aria-label", "图片放大预览");
+  dialog.innerHTML = '<header class="lightbox-toolbar"><strong id="lightbox-title"></strong><span id="lightbox-count"></span><button type="button" id="lightbox-zoom">原尺寸</button><a id="lightbox-download" download>下载图片</a><button type="button" id="lightbox-close" aria-label="关闭图片预览">×</button></header><div class="lightbox-stage"><img id="lightbox-image" alt=""></div><footer class="lightbox-footer"><button type="button" id="lightbox-prev">← 上一张</button><span>支持右键另存为 · Esc 关闭</span><button type="button" id="lightbox-next">下一张 →</button></footer>';
+  document.body.append(dialog);
+  let images = [];
+  let index = 0;
+  let previousOverflow = "";
+  let originalSize = false;
+  const image = $("#lightbox-image");
+  const stage = $(".lightbox-stage", dialog);
+  const paint = () => {
+    const item = images[index];
+    image.src = item.src;
+    image.alt = item.alt || "图片预览";
+    $("#lightbox-title").textContent = item.alt || "图片预览";
+    $("#lightbox-count").textContent = `${index + 1} / ${images.length}`;
+    const link = $("#lightbox-download");
+    link.href = item.src;
+    link.download = item.filename || "图片";
+    originalSize = false;
+    stage.classList.remove("is-original");
+    $("#lightbox-zoom").textContent = "原尺寸";
+    $("#lightbox-prev").disabled = images.length < 2;
+    $("#lightbox-next").disabled = images.length < 2;
+  };
+  const change = (delta) => { index = (index + delta + images.length) % images.length; paint(); };
+  const open = (nodes, selected) => {
+    images = nodes.map((node) => ({ src: node.currentSrc || node.src, alt: node.alt, filename: node.closest(".result-card")?.querySelector("a[download]")?.getAttribute("download") }));
+    index = Math.max(0, nodes.indexOf(selected));
+    paint();
+    previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    dialog.showModal();
+  };
+  document.addEventListener("click", (event) => {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const generated = event.target.closest("img[data-image-preview]");
+    const anchor = event.target.closest(".upload-preview>a, .original-gallery-grid figure>a, a.comparison-image");
+    const selected = generated || anchor?.querySelector("img");
+    if (!selected) return;
+    event.preventDefault();
+    const container = selected.closest(".results-grid, .upload-previews, .original-gallery-grid, .image-comparison-grid");
+    const nodes = container ? [...container.querySelectorAll("img")] : [selected];
+    open(nodes, selected);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (dialog.open) {
+      if (event.key === "ArrowLeft") { event.preventDefault(); change(-1); }
+      if (event.key === "ArrowRight") { event.preventDefault(); change(1); }
+    } else if ((event.key === "Enter" || event.key === " ") && event.target.matches("img[data-image-preview]")) {
+      event.preventDefault(); event.target.click();
+    }
+  });
+  $("#lightbox-close").addEventListener("click", () => dialog.close());
+  $("#lightbox-prev").addEventListener("click", () => change(-1));
+  $("#lightbox-next").addEventListener("click", () => change(1));
+  $("#lightbox-zoom").addEventListener("click", () => {
+    originalSize = !originalSize;
+    stage.classList.toggle("is-original", originalSize);
+    $("#lightbox-zoom").textContent = originalSize ? "适应窗口" : "原尺寸";
+  });
+  dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener("close", () => { document.body.style.overflow = previousOverflow; image.removeAttribute("src"); images = []; });
+}
+
+const statusCopy = {
+  completed: "已完成",
+  generating: "生成中",
+  analyzing: "分析中",
+  queued: "排队中",
+  failed: "失败"
+};
+
+function escapeHtml(value = "") {
+  return String(value).replace(/[&<>'\"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '\"': "&quot;" })[char]);
+}
+
+function formatNumber(value) {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? new Intl.NumberFormat("zh-CN").format(numeric) : String(value ?? "—");
+}
+
+function formatDate(value) {
+  const date = new Date(value);
+  const diff = Date.now() - date.getTime();
+  if (diff < 60_000) return "刚刚";
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`;
+  return new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(date);
+}
+
+async function api(path, options = {}) {
+  const { skipAuthHandling = false, ...fetchOptions } = options;
+  const method = String(fetchOptions.method || "GET").toUpperCase();
+  const isFormData = typeof FormData !== "undefined" && fetchOptions.body instanceof FormData;
+  const headers = { ...(isFormData ? {} : { "Content-Type": "application/json" }), ...(fetchOptions.headers || {}) };
+  if (state.csrfToken && !["GET", "HEAD", "OPTIONS"].includes(method)) headers["X-CSRF-Token"] = state.csrfToken;
+  const response = await fetch(path, {
+    ...fetchOptions,
+    headers
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (response.status === 401 && !skipAuthHandling) showAuth();
+  if (!response.ok) throw new Error(payload.message || payload.error?.message || payload.error || "请求失败");
+  return payload;
+}
+
+let toastTimer;
+function showToast(message) {
+  const toast = $("#toast");
+  toast.textContent = message;
+  toast.classList.add("is-visible");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 2800);
+}
+
+function showAuth() {
+  uploadPickers.forEach((picker) => picker.clear());
+  state.currentJobId = null;
+  clearInterval(state.pollTimer);
+  state.auth = null;
+  state.existingSession = null;
+  state.csrfToken = null;
+  state.data = null;
+  $("#loading-screen").hidden = true;
+  $("#landing-shell").hidden = true;
+  $("#app-shell").hidden = true;
+  $("#auth-shell").hidden = false;
+  $("#account-menu").hidden = true;
+}
+
+function showLanding() {
+  uploadPickers.forEach((picker) => picker.clear());
+  state.currentJobId = null;
+  clearInterval(state.pollTimer);
+  state.auth = null;
+  state.csrfToken = null;
+  state.data = null;
+  $("#loading-screen").hidden = true;
+  $("#auth-shell").hidden = true;
+  $("#app-shell").hidden = true;
+  $("#landing-shell").hidden = false;
+  $("#account-menu").hidden = true;
+  history.replaceState(null, "", location.pathname);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+async function openAuth(panelName = "code-login") {
+  if (state.existingSession?.authenticated) {
+    await loadWorkspace(state.existingSession);
+    return;
+  }
+  showAuth();
+  setAuthPanel(panelName);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function setAuthPanel(panelName) {
+  $$('[data-auth-tab]').forEach((button) => button.classList.toggle("is-active", button.dataset.authTab === panelName));
+  $$('[data-auth-panel]').forEach((panel) => panel.classList.toggle("is-active", panel.dataset.authPanel === panelName));
+  $("#dev-code-hint").hidden = true;
+}
+
+async function submitAuthForm(form, action) {
+  const button = form.querySelector('button[type="submit"]');
+  const original = button.innerHTML;
+  button.disabled = true;
+  button.textContent = "正在处理…";
+  try {
+    const session = await action();
+    await loadWorkspace(session);
+    showToast("登录成功，欢迎回来");
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    button.disabled = false;
+    button.innerHTML = original;
+  }
+}
+
+function bindAuthControls() {
+  if (state.authControlsBound) return;
+  state.authControlsBound = true;
+
+  $$('[data-auth-tab]').forEach((button) => button.addEventListener("click", () => setAuthPanel(button.dataset.authTab)));
+  $$('[data-send-code]').forEach((button) => button.addEventListener("click", async () => {
+    const phone = $(`#${button.dataset.phoneInput}`).value.trim();
+    const original = button.textContent;
+    button.disabled = true;
+    button.textContent = "正在获取…";
+    try {
+      const result = await api("/api/auth/send-code", {
+        method: "POST",
+        skipAuthHandling: true,
+        body: JSON.stringify({ phone, purpose: button.dataset.sendCode })
+      });
+      const hint = $("#dev-code-hint");
+      hint.textContent = result.devCode ? `本地测试验证码：${result.devCode}（5分钟内有效）` : result.message;
+      hint.hidden = false;
+      showToast(result.message);
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = original;
+    }
+  }));
+
+  $("#code-login-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitAuthForm(event.currentTarget, () => api("/api/auth/login/code", {
+      method: "POST",
+      skipAuthHandling: true,
+      body: JSON.stringify({ phone: $("#login-code-phone").value, code: $("#login-code").value })
+    }));
+  });
+
+  $("#password-login-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitAuthForm(event.currentTarget, () => api("/api/auth/login/password", {
+      method: "POST",
+      skipAuthHandling: true,
+      body: JSON.stringify({ phone: $("#login-password-phone").value, password: $("#login-password").value })
+    }));
+  });
+
+  $("#register-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitAuthForm(event.currentTarget, () => api("/api/auth/register", {
+      method: "POST",
+      skipAuthHandling: true,
+      body: JSON.stringify({
+        displayName: $("#register-name").value,
+        phone: $("#register-phone").value,
+        code: $("#register-code").value,
+        password: $("#register-password").value,
+        acceptedTerms: $("#register-consent").checked,
+        acceptedPrivacy: $("#register-consent").checked
+      })
+    }));
+  });
+
+  $("#account-menu-button").addEventListener("click", (event) => {
+    event.stopPropagation();
+    $("#account-menu").hidden = !$("#account-menu").hidden;
+  });
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".account-control")) $("#account-menu").hidden = true;
+  });
+  $("#logout-button").addEventListener("click", async () => {
+    try { await api("/api/auth/logout", { method: "POST", body: "{}" }); } catch { /* 会话已过期时也返回登录页 */ }
+    state.existingSession = null;
+    showLanding();
+    showToast("已安全退出登录");
+  });
+}
+
+function bindLandingControls() {
+  if (state.landingControlsBound) return;
+  state.landingControlsBound = true;
+
+  $$('[data-public-auth]').forEach((button) => button.addEventListener("click", async () => {
+    try { await openAuth(button.dataset.publicAuth); } catch (error) { showToast(error.message); }
+  }));
+  $$('[data-public-home]').forEach((button) => button.addEventListener("click", (event) => {
+    event.preventDefault();
+    showLanding();
+  }));
+  $$('[data-landing-scroll]').forEach((button) => button.addEventListener("click", () => {
+    document.getElementById(button.dataset.landingScroll)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }));
+
+  $$('[data-case-carousel]').forEach((carousel) => {
+    const slides = $$('[data-case-slide]', carousel);
+    const stage = $('.landing-case-stage', carousel);
+    const dotsContainer = $('[data-case-dots]', carousel);
+    const currentLabel = $('[data-case-current]', carousel);
+    let currentIndex = 0;
+
+    stage.insertAdjacentHTML("beforeend", '<button class="landing-stage-arrow landing-stage-prev" type="button" data-case-prev aria-label="上一张完整图片">←</button><button class="landing-stage-arrow landing-stage-next" type="button" data-case-next aria-label="下一张完整图片">→</button>');
+    dotsContainer.innerHTML = slides.map((_, index) => `<button type="button" class="${index === 0 ? "is-active" : ""}" data-case-to="${index}" aria-label="查看第${index + 1}张图片"></button>`).join("");
+
+    const showSlide = (nextIndex) => {
+      currentIndex = (nextIndex + slides.length) % slides.length;
+      slides.forEach((slide, index) => slide.classList.toggle("is-active", index === currentIndex));
+      $$('[data-case-to]', dotsContainer).forEach((dot, index) => dot.classList.toggle("is-active", index === currentIndex));
+      currentLabel.textContent = String(currentIndex + 1).padStart(2, "0");
+    };
+
+    carousel.addEventListener("click", (event) => {
+      if (event.target.closest('[data-case-prev]')) showSlide(currentIndex - 1);
+      if (event.target.closest('[data-case-next]')) showSlide(currentIndex + 1);
+      const dot = event.target.closest('[data-case-to]');
+      if (dot) showSlide(Number(dot.dataset.caseTo));
+    });
+  });
+}
+
+function getPack(id = state.selectedPack) {
+  return state.data.packs.find((pack) => pack.id === id);
+}
+
+function modelStatus(model) {
+  if (model.status === "online") return { label: "接口在线", className: "online" };
+  if (model.status === "demo") return { label: "演示可用", className: "online" };
+  return { label: "待配置 API", className: "setup" };
+}
+
+function switchView(viewName, updateHash = true) {
+  if (viewName === "admin" && state.data?.account?.role !== "admin") {
+    viewName = "dashboard";
+    if (state.data) showToast("该页面仅管理员可访问");
+  }
+  const target = $(`#view-${viewName}`) || $("#view-dashboard");
+  $$(".view").forEach((view) => view.classList.toggle("is-active", view === target));
+  $$(".nav-item").forEach((item) => item.classList.toggle("is-active", item.dataset.view === viewName));
+  $("#page-title").textContent = target.dataset.pageTitle;
+  $("#page-eyebrow").textContent = target.dataset.pageEyebrow;
+  if (updateHash) history.replaceState(null, "", `#${viewName}`);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (viewName === "tasks") renderTasks();
+}
+
+function bindNavigation() {
+  document.addEventListener("click", (event) => {
+    const scrollTrigger = event.target.closest("[data-scroll-target]");
+    if (scrollTrigger) {
+      event.preventDefault();
+      document.getElementById(scrollTrigger.dataset.scrollTarget)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    const trigger = event.target.closest("[data-view]");
+    if (!trigger) return;
+    event.preventDefault();
+    switchView(trigger.dataset.view);
+  });
+}
+
+function renderStats() {
+  const stats = [
+    ["累计项目", state.data.stats.projects, "全部项目"],
+    ["已交付图片", state.data.stats.completedImages, state.data.generationProvider === "grsai" ? "已完成任务" : "演示结果"],
+    ["生成成功率", state.data.stats.successRate, "按已结束任务计算"],
+    ["预计节省时间", `${state.data.stats.savedHours}h`, "按人工设计估算"]
+  ];
+  $("#stats-grid").innerHTML = stats.map(([label, value, note]) => `
+    <article class="stat-card"><span>${label}</span><strong>${formatNumber(value)}</strong><small>${note}</small></article>
+  `).join("");
+}
+
+function renderRecentProjects() {
+  if (!state.data.projects.length) {
+    $("#recent-projects").innerHTML = '<div class="empty-state"><span>＋</span><h3>还没有项目</h3><p>点击“新建项目”，创建你的第一套亚马逊图片。</p></div>';
+    return;
+  }
+  $("#recent-projects").innerHTML = state.data.projects.slice(0, 4).map((project, index) => {
+    const pack = getPack(project.packId);
+    return `
+      <article class="project-row">
+        <div class="project-thumb" style="filter:hue-rotate(${index * 34}deg)"></div>
+        <div class="project-main"><strong>${escapeHtml(project.name)}</strong><small>${project.quickMode ? "铺货一键模式 · " : ""}${escapeHtml(project.id)}</small></div>
+        <span class="project-meta">${escapeHtml(project.marketplace)}</span>
+        <span class="project-meta">${escapeHtml(pack?.shortName || project.packId)}</span>
+        <span class="status-badge ${project.status}">${statusCopy[project.status] || project.status}</span>
+      </article>`;
+  }).join("");
+}
+
+function renderPacks() {
+  $("#pack-grid").innerHTML = state.data.packs.map((pack) => {
+    const selected = pack.id === state.selectedPack;
+    return `
+      <button class="pack-card ${selected ? "is-selected" : ""}" data-pack-id="${pack.id}" type="button" aria-pressed="${selected}">
+        <strong>${escapeHtml(pack.name)}</strong>
+        <small>${pack.slots.slice(0, 3).map(escapeHtml).join(" · ")}${pack.slots.length > 3 ? "…" : ""}</small>
+        <span>张数可自行选择</span>
+      </button>`;
+  }).join("");
+}
+
+function renderSizePresets() {
+  const select = $("#size-preset");
+  select.innerHTML = [
+    ...state.data.sizePresets.map((preset) => `<option value="${preset.id}">${escapeHtml(preset.label)} · ${preset.width}×${preset.height}</option>`),
+    '<option value="custom">自定义尺寸</option>'
+  ].join("");
+  select.value = state.data.sizePresets.some((preset) => preset.id === state.sizePresetId) ? state.sizePresetId : "custom";
+  $("#target-width").value = state.targetWidth;
+  $("#target-height").value = state.targetHeight;
+}
+
+function applySizePreset(presetId, refreshQuote = true) {
+  state.sizePresetId = presetId;
+  const preset = state.data.sizePresets.find((item) => item.id === presetId);
+  if (preset) {
+    state.targetWidth = preset.width;
+    state.targetHeight = preset.height;
+    $("#target-width").value = preset.width;
+    $("#target-height").value = preset.height;
+  }
+  $("#size-preset").value = preset ? presetId : "custom";
+  if (refreshQuote) updateQuote();
+}
+
+function setCreateMode(mode) {
+  state.createMode = mode === "quick" ? "quick" : "standard";
+  $$('[data-create-mode]').forEach((button) => {
+    const isActive = button.dataset.createMode === state.createMode;
+    button.classList.toggle("is-active", isActive);
+    button.setAttribute("aria-pressed", String(isActive));
+  });
+  $("#project-form").hidden = state.createMode !== "standard";
+  $("#quick-project-form").hidden = state.createMode !== "quick";
+}
+
+async function uploadReferences(fileList) {
+  const files = [...fileList];
+  if (!files.length) return [];
+  if (files.length > 10) throw new Error("一次最多上传10张图片");
+  const form = new FormData();
+  files.forEach((file) => form.append("images", file, file.name));
+  const result = await api("/api/uploads", { method: "POST", body: form });
+  return result.uploads.map((upload) => upload.id);
+}
+
+async function finishCreatedTask(created, message) {
+  state.currentJobId = created.job.id;
+  state.data = await api("/api/bootstrap");
+  renderAll();
+  switchView("tasks");
+  await openJob(created.job.id);
+  startPolling(created.job.id);
+  showToast(message);
+}
+
+const uploadPickers = new Map();
+function bindUploadPicker(inputId, noteId, quick = false) {
+  const input = $(inputId);
+  const gallery = document.createElement("div");
+  gallery.className = "upload-previews";
+  gallery.setAttribute("aria-label", "已选择的图片");
+  gallery.hidden = true;
+  input.closest(".upload-zone").after(gallery);
+  let items = [];
+  const render = () => {
+    const transfer = new DataTransfer();
+    items.forEach((item) => transfer.items.add(item.file));
+    input.files = transfer.files;
+    gallery.hidden = !items.length;
+    gallery.innerHTML = items.map((item, index) => `<figure class="upload-preview"><a href="${item.url}" target="_blank" rel="noopener" aria-label="预览 ${escapeHtml(item.file.name)}"><img src="${item.url}" alt="${escapeHtml(item.file.name)}"></a><button class="remove-upload" type="button" data-remove-upload="${index}" aria-label="移除 ${escapeHtml(item.file.name)}">×</button><figcaption title="${escapeHtml(item.file.name)}">${escapeHtml(item.file.name)}<small>${(item.file.size / 1024 / 1024).toFixed(2)} MB</small></figcaption></figure>`).join("");
+    $(noteId).textContent = items.length ? `已选择 ${items.length}/10 张，可继续添加；点击 × 移除` : "支持 JPG、PNG、WEBP，最多10张，单张15MB";
+    if (quick) $("#quick-submit-project").disabled = !items.length;
+    gallery.querySelectorAll("[data-remove-upload]").forEach((button) => button.addEventListener("click", () => {
+      const [item] = items.splice(Number(button.dataset.removeUpload), 1);
+      URL.revokeObjectURL(item.url);
+      render();
+    }));
+  };
+  input.addEventListener("change", () => {
+    const messages = new Set();
+    for (const file of input.files) {
+      if (!/^(image\/jpeg|image\/png|image\/webp)$/.test(file.type)) { messages.add("仅支持 JPG、PNG、WEBP"); continue; }
+      if (file.size > 15 * 1024 * 1024) { messages.add("单张图片不能超过15MB"); continue; }
+      if (items.some((item) => item.file.name === file.name && item.file.size === file.size && item.file.lastModified === file.lastModified)) continue;
+      if (items.length >= 10) { messages.add("最多选择10张图片"); continue; }
+      if (items.reduce((sum, item) => sum + item.file.size, 0) + file.size > 80 * 1024 * 1024) { messages.add("图片总大小不能超过80MB"); continue; }
+      items.push({ file, url: URL.createObjectURL(file) });
+    }
+    render();
+    if (messages.size) showToast([...messages].join("；"));
+  });
+  uploadPickers.set(inputId, {
+    clear() { items.forEach((item) => URL.revokeObjectURL(item.url)); items = []; render(); },
+    busy(value) { input.disabled = value; gallery.querySelectorAll("button").forEach((button) => { button.disabled = value; }); }
+  });
+  render();
+}
+
+function bindProjectControls() {
+  $$('[data-create-mode]').forEach((button) => button.addEventListener("click", () => setCreateMode(button.dataset.createMode)));
+
+  $("#pack-grid").addEventListener("click", (event) => {
+    const card = event.target.closest("[data-pack-id]");
+    if (!card) return;
+    state.selectedPack = card.dataset.packId;
+    renderPacks();
+    const defaults = { listing6: "amazon-square", aplus: "aplus-standard", main1: "amazon-square" };
+    applySizePreset(defaults[state.selectedPack] || "amazon-square");
+  });
+
+  $("#image-count").addEventListener("change", (event) => {
+    state.imageCount = Number(event.target.value);
+    updateQuote();
+  });
+
+  $("#size-preset").addEventListener("change", (event) => {
+    applySizePreset(event.target.value);
+  });
+
+  [$("#target-width"), $("#target-height")].forEach((input) => input.addEventListener("change", () => {
+    state.sizePresetId = "custom";
+    state.targetWidth = Number($("#target-width").value);
+    state.targetHeight = Number($("#target-height").value);
+    $("#size-preset").value = "custom";
+    updateQuote();
+  }));
+
+  bindUploadPicker("#reference-files", "#upload-note");
+  bindUploadPicker("#quick-reference-files", "#quick-upload-note", true);
+
+  $("#project-form").addEventListener("submit", submitProject);
+  $("#quick-project-form").addEventListener("submit", submitQuickProject);
+}
+
+async function updateQuote() {
+  try {
+    state.quote = await api("/api/quote", {
+      method: "POST",
+      body: JSON.stringify({
+        packId: state.selectedPack,
+        imageCount: state.imageCount,
+        sizePresetId: state.sizePresetId,
+        targetWidth: state.targetWidth,
+        targetHeight: state.targetHeight
+      })
+    });
+    const pack = getPack();
+    $("#quote-pack").textContent = pack.name;
+    $("#quote-count").textContent = `${state.quote.imageCount} 张`;
+    const plan = state.quote.dimensionPlan;
+    $("#quote-size").textContent = `${plan.targetWidth}×${plan.targetHeight} px`;
+    $("#dimension-status-badge").textContent = state.data.generationProvider === "grsai" ? "测试画布" : plan.modeLabel;
+    $("#dimension-status-copy").textContent = state.data.generationProvider === "grsai" ? "GrsAI 当前使用 1024×1024、low 生成，再等比适配到交付尺寸；放大不增加原生细节。" : `${plan.note}${plan.experimental ? "；高清尺寸，生成时间和成本可能更高" : ""}`;
+    $(".dimension-status").classList.toggle("is-adapted", plan.requiresPostProcessing);
+    $("#quote-total").textContent = formatNumber(state.quote.total);
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+async function updateQuickQuote() {
+  try {
+    state.quickQuote = await api("/api/quote", {
+      method: "POST",
+      body: JSON.stringify({
+        packId: "listing6",
+        imageCount: 7,
+        sizePresetId: "amazon-square",
+        targetWidth: 2000,
+        targetHeight: 2000
+      })
+    });
+    $("#quick-cost").textContent = formatNumber(state.quickQuote.total);
+  } catch (error) {
+    $("#quick-cost").textContent = "—";
+    showToast(error.message);
+  }
+}
+
+async function submitQuickProject(event) {
+  event.preventDefault();
+  const button = $("#quick-submit-project");
+  const files = [...$("#quick-reference-files").files];
+  if (!files.length) return showToast("请先上传产品图或参考图");
+  const original = button.innerHTML;
+  button.disabled = true;
+  uploadPickers.get("#quick-reference-files").busy(true);
+  try {
+    button.textContent = "正在安全上传图片…";
+    const referenceUploadIds = await uploadReferences(files);
+    button.textContent = "正在创建七张套图任务…";
+    const baseName = files[0].name.replace(/\.[^.]+$/, "").trim().slice(0, 70) || "铺货产品";
+    const created = await api("/api/projects", {
+      method: "POST",
+      body: JSON.stringify({ quickMode: true, productName: "一键生图 · " + baseName, referenceUploadIds })
+    });
+    await finishCreatedTask(created, created.job.generationProvider === "grsai" ? "真实生图任务已排队，将逐张生成七张图片并消耗 GrsAI 余额。" : "演示任务已创建。");
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    uploadPickers.get("#quick-reference-files").busy(false);
+    button.disabled = files.length === 0 || files.length > 10;
+    button.innerHTML = original;
+  }
+}
+async function submitProject(event) {
+  event.preventDefault();
+  const button = $("#submit-project");
+  const original = button.innerHTML;
+  button.disabled = true;
+  uploadPickers.get("#reference-files").busy(true);
+  button.textContent = "正在创建任务…";
+  try {
+    button.textContent = "正在安全上传素材…";
+    const referenceUploadIds = await uploadReferences($("#reference-files").files);
+    button.textContent = "正在创建任务…";
+    const payload = {
+      productName: $("#product-name").value,
+      marketplace: $("#marketplace").value,
+      category: $("#category").value,
+      audience: $("#audience").value,
+      sellingPoints: $("#selling-points").value,
+      packId: state.selectedPack,
+      imageCount: state.imageCount,
+      sizePresetId: state.sizePresetId,
+      targetWidth: state.targetWidth,
+      targetHeight: state.targetHeight,
+      referenceUploadIds
+    };
+    const created = await api("/api/projects", { method: "POST", body: JSON.stringify(payload) });
+    await finishCreatedTask(created, created.job.generationProvider === "grsai" ? "真实生图任务已排队，将消耗 GrsAI 余额。" : "演示任务已创建。");
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    uploadPickers.get("#reference-files").busy(false);
+    button.disabled = false;
+    button.innerHTML = original;
+  }
+}
+
+function renderJobs() {
+  const list = $("#job-list");
+  $("#nav-task-count").textContent = state.data.jobs.filter((job) => !["completed", "failed"].includes(job.status)).length;
+  if (!state.data.jobs.length) {
+    list.innerHTML = `<div class="empty-state"><span>＋</span><h3>还没有生成任务</h3><p>从“新建项目”开始创建第一套图片。</p></div>`;
+    return;
+  }
+  list.innerHTML = state.data.jobs.map((job) => `
+    <button class="job-row ${state.currentJobId === job.id ? "is-active" : ""}" data-job-id="${job.id}" type="button">
+      <header><strong>${escapeHtml(job.productName)}</strong><span class="status-badge ${job.status}">${statusCopy[job.status] || job.statusLabel}</span></header>
+      <p>${job.quickMode ? "一键生图 · " : ""}${job.quote.imageCount} 张 · ${formatDate(job.createdAt)}</p>
+    </button>
+  `).join("");
+}
+
+function renderTasks() {
+  const job = state.data.jobs.find((item) => item.id === state.currentJobId) || state.data.jobs[0];
+  state.currentJobId = job?.id || null;
+  renderJobs();
+  if (job) {
+    renderJobDetail(job);
+    if (!["completed", "failed"].includes(job.status)) startPolling(job.id);
+  } else {
+    clearInterval(state.pollTimer);
+    $("#job-detail").innerHTML = '<div class="empty-state"><span>＋</span><h3>暂无生成任务</h3><p>创建项目后，这里会自动显示最新任务。</p></div>';
+  }
+}
+
+function bindJobList() {
+  $("#job-list").addEventListener("click", (event) => {
+    const row = event.target.closest("[data-job-id]");
+    if (row) openJob(row.dataset.jobId);
+  });
+}
+
+async function openJob(jobId) {
+  try {
+    const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`);
+    state.currentJobId = job.id;
+    const index = state.data.jobs.findIndex((item) => item.id === job.id);
+    if (index >= 0) state.data.jobs[index] = job;
+    renderJobs();
+    renderJobDetail(job);
+    if (!["completed", "failed"].includes(job.status)) startPolling(job.id);
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+const comparisonSelection = new Map();
+function renderJobDetail(job) {
+  const pack = getPack(job.packId);
+  const dimensions = job.dimensionPlan || job.quote?.dimensionPlan;
+  const dimensionLabel = dimensions
+    ? `${dimensions.targetWidth}×${dimensions.targetHeight} px · ${job.generationProvider === "grsai" ? "1024画布适配" : dimensions.modeLabel}`
+    : "系统默认";
+  const downloadSize = dimensions ? `-${dimensions.targetWidth}x${dimensions.targetHeight}` : "";
+  const results = job.results?.length ? `
+    <div class="panel-heading"><div><p class="eyebrow">DELIVERABLES</p><h3>生成结果</h3></div><span class="status-badge completed">已完成</span></div>
+    <div class="results-grid">${job.results.map((result, index) => `
+      <article class="result-card">
+        <img class="generated-preview-image" data-image-preview tabindex="0" role="button" aria-label="放大预览：${escapeHtml(result.slot)}" src="${result.url}" alt="${escapeHtml(result.slot)}" />
+        <a href="${result.url}" download="${escapeHtml(job.productName)}-${escapeHtml(result.slot)}${downloadSize}.${job.generationProvider === "grsai" ? "png" : "svg"}" title="下载图片">↓</a>
+        <footer><strong>${escapeHtml(result.slot)}</strong></footer>
+      </article>`).join("")}</div>` : `
+    <div class="empty-state" style="min-height:320px"><span>✦</span><h3>${escapeHtml(job.statusLabel || statusCopy[job.status])}</h3><p>${job.generationProvider === "grsai" ? "真实图片逐张生成，每张可能需要数分钟，页面会自动更新。" : "演示任务约 8 秒完成。"}</p></div>`;
+
+  $("#job-detail").innerHTML = `
+    <div class="panel-heading"><div><p class="eyebrow">${escapeHtml(job.id)}</p><h3>${escapeHtml(job.productName)}</h3></div><span class="muted">${escapeHtml(pack?.name || job.packId)}</span></div>
+    <div class="progress-card">
+      <div class="progress-head"><strong>${escapeHtml(job.statusLabel || statusCopy[job.status])}</strong><span>${job.progress}%</span></div>
+      <div class="progress-bar"><i style="width:${job.progress}%"></i></div>
+      <p class="muted">预计生成 ${job.quote.imageCount} 张 · 成功后扣除 ${formatNumber(job.quote.total)} 积分</p>
+      <p class="muted">最终尺寸：${escapeHtml(dimensionLabel)}</p>
+      ${job.generationProvider === "grsai" ? '<p class="muted">1024×1024、low 生成，再等比适配到交付尺寸；放大不增加原生细节。</p>' : dimensions?.note ? `<p class="muted">${escapeHtml(dimensions.note)}</p>` : ""}
+    </div>
+    ${job.errorMessage ? `<p class="muted">${escapeHtml(job.errorMessage)}</p>` : ""}
+    <section id="image-comparison"></section>
+    ${results}`;
+  const references = job.referenceUploadIds || [];
+  if (references.length) {
+    const selected = comparisonSelection.get(job.id) || { reference: 0, result: 0 };
+    const paintComparison = () => {
+      selected.reference = Math.min(selected.reference, references.length - 1);
+      selected.result = Math.max(0, Math.min(selected.result, (job.results?.length || 1) - 1));
+      comparisonSelection.set(job.id, selected);
+      const originalUrl = `/api/jobs/${encodeURIComponent(job.id)}/references/${encodeURIComponent(references[selected.reference])}`;
+      const result = job.results?.[selected.result];
+      $("#image-comparison").innerHTML = `<details id="original-gallery" class="original-gallery" ${selected.galleryOpen ? "open" : ""}><summary>查看原始图片（${references.length} 张）<small>展开后显示全部上传图</small></summary><div class="original-gallery-grid">${references.map((id, i) => `<figure><a href="/api/jobs/${encodeURIComponent(job.id)}/references/${encodeURIComponent(id)}" target="_blank" rel="noopener"><img src="/api/jobs/${encodeURIComponent(job.id)}/references/${encodeURIComponent(id)}" alt="参考图 ${i + 1}" loading="lazy"></a><figcaption>参考图 ${i + 1}<button type="button" data-original-compare="${i}">并排对照</button></figcaption></figure>`).join("")}</div><details id="single-comparison" class="single-comparison" ${selected.compareOpen ? "open" : ""}><summary>查看单张并排对照</summary><div class="panel-heading"><div><p class="eyebrow">ORIGINAL / GENERATED</p><h3>原图与效果对照</h3></div><span class="muted">点击图片查看原尺寸</span></div><div class="image-comparison-grid"><div class="comparison-pane"><div class="comparison-toolbar"><strong>上传原图</strong><select id="compare-reference" aria-label="选择参考原图">${references.map((id, i) => `<option value="${i}" ${i === selected.reference ? "selected" : ""}>参考图 ${i + 1}</option>`).join("")}</select></div><a class="comparison-image" href="${originalUrl}" target="_blank" rel="noopener"><img src="${originalUrl}" alt="上传原图 ${selected.reference + 1}"></a></div><div class="comparison-pane"><div class="comparison-toolbar"><strong>生成效果</strong>${result ? `<select id="compare-generated" aria-label="选择生成图片">${job.results.map((item, i) => `<option value="${i}" ${i === selected.result ? "selected" : ""}>${i + 1}. ${escapeHtml(item.slot)}</option>`).join("")}</select>` : ""}</div>${result ? `<a class="comparison-image" href="${result.url}" target="_blank" rel="noopener"><img src="${result.url}" alt="生成效果：${escapeHtml(result.slot)}"></a>` : '<div class="comparison-placeholder">生成完成后在这里对照查看</div>'}</div></div><p class="comparison-note">重点核对轮廓、孔位、部件数量、颜色和文字。图片完整显示，未裁切；并排展示不代表实际尺寸相同。</p></details></details>`;
+      $("#compare-reference").addEventListener("change", (event) => { selected.reference = Number(event.target.value); paintComparison(); });
+      $("#compare-generated")?.addEventListener("change", (event) => { selected.result = Number(event.target.value); paintComparison(); });
+      $("#original-gallery").addEventListener("toggle", (event) => { selected.galleryOpen = event.currentTarget.open; });
+      $("#single-comparison").addEventListener("toggle", (event) => { selected.compareOpen = event.currentTarget.open; });
+      $$("[data-original-compare]", $("#image-comparison")).forEach((button) => button.addEventListener("click", () => {
+        selected.reference = Number(button.dataset.originalCompare);
+        selected.galleryOpen = true;
+        selected.compareOpen = true;
+        paintComparison();
+        $("#single-comparison").scrollIntoView({ behavior: "smooth", block: "start" });
+      }));
+    };
+    paintComparison();
+  } else {
+    $("#image-comparison").innerHTML = '<p class="muted">此任务未上传参考图，暂无原图对照。</p>';
+  }
+}
+
+function startPolling(jobId) {
+  clearInterval(state.pollTimer);
+  state.pollTimer = setInterval(async () => {
+    try {
+      const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`);
+      const index = state.data.jobs.findIndex((item) => item.id === job.id);
+      if (index >= 0) state.data.jobs[index] = job;
+      if (state.currentJobId === job.id) renderJobDetail(job);
+      renderJobs();
+      if (["completed", "failed"].includes(job.status)) {
+        clearInterval(state.pollTimer);
+        state.data = await api("/api/bootstrap");
+        renderAll();
+        if (state.currentJobId === job.id) renderJobDetail(job);
+        showToast(job.status === "completed" ? "图片生成完成，积分已结算。" : "任务已结束，按成功交付张数结算，其余冻结积分已释放。");
+      }
+    } catch (error) {
+      clearInterval(state.pollTimer);
+      showToast(error.message);
+    }
+  }, 1200);
+}
+
+function renderCredits() {
+  $("#credit-balance").textContent = formatNumber(state.data.account.balance);
+  if (!state.data.ledger.length) {
+    $("#ledger-list").innerHTML = '<div class="empty-state"><span>◎</span><h3>暂无积分流水</h3><p>充值和生成结算记录会显示在这里。</p></div>';
+    return;
+  }
+  $("#ledger-list").innerHTML = state.data.ledger.map((entry) => `
+    <div class="ledger-row"><span class="ledger-icon ${entry.type}">${entry.type === "credit" ? "+" : "−"}</span><div><strong>${escapeHtml(entry.title)}</strong><small>${formatDate(entry.createdAt)}</small></div><span class="ledger-amount ${entry.type}">${entry.amount > 0 ? "+" : ""}${formatNumber(entry.amount)}</span></div>
+  `).join("");
+}
+
+function renderAdmin() {
+  if (state.data.account.role !== "admin" || !state.data.admin) return;
+  const admin = state.data.admin;
+  const source = admin.metrics || {};
+  const metrics = [
+    ["注册用户", source.users || 0],
+    ["累计项目", source.projects || 0],
+    ["生成中", source.generating || 0],
+    ["今日积分消耗", source.consumed_today || 0]
+  ];
+  $("#admin-metrics").innerHTML = metrics.map(([label, value]) => `<div class="admin-card"><span>${label}</span><strong>${value}</strong></div>`).join("");
+  $("#provider-table").innerHTML = state.data.models.filter((model) => model.id !== "auto").map((model) => {
+    const status = modelStatus(model);
+    const usedImages = admin.modelUsage?.[model.id] || 0;
+    return `<div class="provider-row"><strong>${escapeHtml(model.name)}</strong><span>${escapeHtml(model.provider)}</span><span>${escapeHtml(model.speed)}</span><span>已分配 ${formatNumber(usedImages)} 张</span><span class="provider-status ${status.className}">${status.label}</span></div>`;
+  }).join("");
+  $("#admin-user-table").innerHTML = admin.users.map((user) => `
+    <div class="admin-user-row">
+      <strong>${escapeHtml(user.name)}</strong>
+      <span>${escapeHtml(user.phone)}</span>
+      <span class="role-badge ${user.role}">${user.role === "admin" ? "管理员" : "普通用户"}</span>
+      <span>${formatNumber(user.balance)} 积分</span>
+      <span>${formatDate(user.createdAt)}</span>
+    </div>`).join("");
+}
+
+function renderAll() {
+  $("#top-balance").textContent = formatNumber(state.data.account.balance);
+  const account = state.data.account;
+  $("#account-menu-button").textContent = account.name.trim().slice(0, 1).toUpperCase() || "用";
+  $("#account-menu-name").textContent = account.name;
+  $("#account-menu-phone").textContent = account.phone;
+  $("#account-menu-role").textContent = account.role === "admin" ? "管理员账号" : "普通用户";
+  $("#admin-nav-section").hidden = account.role !== "admin";
+  renderStats();
+  renderRecentProjects();
+  renderPacks();
+  renderSizePresets();
+  renderJobs();
+  renderCredits();
+  if (account.role === "admin") {
+    renderAdmin();
+  }
+  updateQuote();
+  updateQuickQuote();
+}
+
+async function loadWorkspace(session) {
+  state.auth = session.user;
+  state.existingSession = session;
+  state.csrfToken = session.csrfToken;
+  state.data = await api("/api/bootstrap");
+  renderAll();
+  if (!state.workspaceControlsBound) {
+    state.workspaceControlsBound = true;
+    bindProjectControls();
+    bindJobList();
+    $("#recharge-button").addEventListener("click", () => showToast("微信和支付宝支付将在支付接口阶段接入。"));
+  }
+  const requestedView = location.hash.slice(1);
+  const allowedView = requestedView === "admin" && state.data.account.role !== "admin" ? "dashboard" : requestedView;
+  switchView($("#view-" + allowedView) ? allowedView : "dashboard", false);
+  $("#loading-screen").hidden = true;
+  $("#landing-shell").hidden = true;
+  $("#auth-shell").hidden = true;
+  $("#app-shell").hidden = false;
+}
+
+async function init() {
+  bindImagePreview();
+  bindNavigation();
+  bindLandingControls();
+  bindAuthControls();
+  try {
+    const session = await api("/api/auth/me", { skipAuthHandling: true });
+    if (session.authenticated) state.existingSession = session;
+    const requestedView = location.hash.slice(1);
+    if (session.authenticated && ["dashboard", "create", "tasks", "credits", "admin"].includes(requestedView)) await loadWorkspace(session);
+    else showLanding();
+  } catch (error) {
+    $("#loading-screen").innerHTML = `<p>工作台启动失败：${escapeHtml(error.message)}</p>`;
+  }
+}
+
+init();
