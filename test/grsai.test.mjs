@@ -18,7 +18,7 @@ test("GrsAI 单张请求参数、结果下载及错误处理", async () => {
         assert.equal(body.model, "gpt-image-2-vip");
         assert.equal(body.replyType, "json");
         assert.equal(body.images.length, 1);
-        return Response.json({ id: "test-job", status: "succeeded", results: [{ url: "https://example.com/image.png" }], usage: { credits: 1 } });
+        return Response.json({ id: "test-job", status: "succeeded", results: [{ url: "https://file1.aitohumanize.com/image.png" }], usage: { credits: 1 } });
       }
       return new Response(png);
     });

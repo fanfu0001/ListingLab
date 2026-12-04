@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="ListingLab 亚马逊视觉生成工作台" />
     <title>ListingLab · 亚马逊视觉工作台</title>
-    <link rel="stylesheet" href="/styles.css?v=24" />
+    <link rel="stylesheet" href="/styles.css?v=25" />
   </head>
   <body>
     <div class="loading-screen" id="loading-screen">
@@ -370,6 +370,14 @@
                     <label class="field"><span>目标人群</span><input id="audience" name="audience" placeholder="例如：欧美露营爱好者" /></label>
                   </div>
                   <label class="field"><span>核心卖点 <small>选填</small></span><textarea id="selling-points" name="sellingPoints" rows="4" placeholder="不填写也可以。填写时建议每行一个卖点，例如：&#10;可折叠，便于收纳&#10;三档亮度&#10;USB-C 充电"></textarea></label>
+                  <details class="product-facts" open><summary>商品资料与来源（未知项留空，不猜测）</summary><div class="form-grid two-cols">
+                    <label class="field"><span>真实尺寸与单位</span><textarea id="product-dimensions" rows="2" placeholder="例如：长120 mm；仅填写有依据的数值"></textarea></label>
+                    <label class="field"><span>材质</span><textarea id="product-material" rows="2" placeholder="供应商确认的材质，不能仅凭照片猜测"></textarea></label>
+                    <label class="field"><span>实际包装清单与数量</span><textarea id="product-package" rows="2" placeholder="每次购买实际包含什么；颜色选项不等于套装"></textarea></label>
+                    <label class="field"><span>性能、认证及依据</span><textarea id="product-certifications" rows="2" placeholder="仅填写有文件佐证且适用本商品的信息"></textarea></label>
+                  </div><label class="field"><span>以上资料来源</span><input id="facts-source" placeholder="例如：供应商规格书2026-12-01 / 实测记录" /></label><p class="muted">填写资料不等于平台核实；发布前需核对尺寸、性能、认证与包装依据。</p></details>
+                  <section id="reuse-materials" class="reuse-materials" hidden></section>
+                  <section class="material-analysis"><h3>素材分析与方案确认 · 可选</h3><p id="analysis-config-note"></p><label class="field"><span>补充说明 / 回答待确认问题</span><textarea id="analysis-notes" rows="3" placeholder="说明销售的是哪个颜色、实际售卖部件、用途及其他真实资料"></textarea></label><button type="button" id="analyze-materials" class="button button-small">分析上传素材并规划图片</button><div id="analysis-result"></div></section>
                   <div class="size-config-card">
                     <div class="form-grid two-cols">
                       <label class="field"><span>图片尺寸方案 <b>*</b></span><select id="size-preset" name="sizePresetId"></select></label>
@@ -487,7 +495,9 @@
           </section>
 
           <section class="view" id="view-admin" data-page-title="运营后台" data-page-eyebrow="ADMIN CONSOLE">
-            <div class="admin-strip"><span>内测环境</span><p>模型、订单和积分数据均为演示；真实接口密钥不会显示在前端。</p></div>
+            <div class="admin-strip"><span>内测运营</span><p>这里会处理真实任务；找回只查询和下载，不重新生成，不追加网站积分。</p></div>
+            <section class="panel task-operations"><h3>队列与异常处理</h3><form id="queue-settings"><label><input type="checkbox" id="queue-paused"> 暂停接收新任务（已接收任务继续处理）</label><label>全站并发 <input id="queue-concurrency" type="number" min="1" max="4" value="1"></label><label>单账号未结束任务上限 <input id="queue-user-limit" type="number" min="1" max="20" value="3"></label><button class="button button-small" type="submit">保存队列配置</button><button class="button button-small" id="refresh-operations" type="button">刷新任务</button></form><p id="queue-status"></p><div id="operations-jobs"></div></section>
+            <section class="panel task-operations"><h3>质量验收样本库</h3><button type="button" id="load-quality-samples" class="button button-small">刷新样本</button><div id="quality-samples"></div></section>
             <div class="admin-metrics" id="admin-metrics"></div>
             <section class="panel">
               <div class="panel-heading"><div><p class="eyebrow">PROVIDERS</p><h3>模型使用情况</h3></div><span class="muted">模型由后台自动分配，用户前台不可选择</span></div>
@@ -504,6 +514,6 @@
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="/app.js?v=29"></script>
+    <script type="module" src="/app.js?v=30"></script>
   </body>
 </html>

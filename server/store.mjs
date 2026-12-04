@@ -1,27 +1,51 @@
-import { calculateQuote, getRuntimeModels, PACKS, selectBackendModelIds } from "./catalog.mjs";
+import { createHash } from "node:crypto";
+import {
+  calculateQuote,
+  getRuntimeModels,
+  PACKS,
+  selectBackendModelIds,
+} from "./catalog.mjs";
 import { planImageDimensions, SIZE_PRESETS } from "./dimensions.mjs";
 import { createId, writeAudit } from "./db.mjs";
 import { maskPhone } from "./auth.mjs";
 import { createMockResults } from "./providers/mock.mjs";
 import { buildInternalPrompt } from "./prompt.mjs";
-import { attachUploadsToProject, resolveUploadPath, validateUserUploads } from "./uploads.mjs";
+import {
+  attachUploadsToProject,
+  resolveUploadPath,
+  validateUserUploads,
+} from "./uploads.mjs";
 import { clientError } from "./errors.mjs";
 import { generationOptions } from "./generation-options.mjs";
 
 function jsonValue(value, fallback) {
   if (value === null || value === undefined) return fallback;
   if (typeof value === "string") {
-    try { return JSON.parse(value); } catch { return fallback; }
+    try {
+      return JSON.parse(value);
+    } catch {
+      return fallback;
+    }
   }
   return value;
 }
 
 function iso(value) {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+  return value instanceof Date
+    ? value.toISOString()
+    : new Date(value).toISOString();
 }
 
 function statusLabel(status) {
-  return { queued: "排队中", analyzing: "分析产品", generating: "生成图片", completed: "已完成", failed: "失败" }[status] || status;
+  return (
+    {
+      queued: "排队中",
+      analyzing: "分析产品",
+      generating: "生成图片",
+      completed: "已完成",
+      failed: "失败",
+    }[status] || status
+  );
 }
 
 function mapProject(row) {
@@ -38,7 +62,7 @@ function mapProject(row) {
     sizeRequirement: row.size_requirement,
     referenceUploadIds: jsonValue(row.reference_upload_ids, []),
     quickMode: Boolean(row.quick_mode),
-    createdAt: iso(row.created_at)
+    createdAt: iso(row.created_at),
   };
 }
 
@@ -63,13 +87,20 @@ function mapJob(row) {
     errorMessage: row.error_message || "",
     generationSettings: jsonValue(row.generation_settings, null),
     acceptance: jsonValue(row.acceptance, null),
+    projectSettings: jsonValue(row.project_settings, {}),
+    parentJobId: row.parent_job_id || null,
+    confirmedPlan: jsonValue(row.generation_plan, null),
     results: jsonValue(row.results, []).map((result) => ({
       ...result,
-      url: typeof result.url === "string"
-        ? result.url.replace(/^\/demo\/result\/(\d+\.svg\?)/, `/demo/result/${encodeURIComponent(row.id)}/$1`)
-        : result.url
+      url:
+        typeof result.url === "string"
+          ? result.url.replace(
+              /^\/demo\/result\/(\d+\.svg\?)/,
+              `/demo/result/${encodeURIComponent(row.id)}/$1`,
+            )
+          : result.url,
     })),
-    createdAt: iso(row.created_at)
+    createdAt: iso(row.created_at),
   };
 }
 
@@ -77,17 +108,36 @@ function buildQuote(input, modelIds = selectBackendModelIds()) {
   const baseQuote = calculateQuote({
     packId: input.packId,
     imageCount: input.imageCount,
-    modelIds
+    modelIds,
   });
-  const dimensionPlan = planImageDimensions({ packId: input.packId, presetId: input.sizePresetId, targetWidth: input.targetWidth, targetHeight: input.targetHeight });
-  const settings = generationOptions({ ...input, imageCount: baseQuote.imageCount }, dimensionPlan);
+  const dimensionPlan = planImageDimensions({
+    packId: input.packId,
+    presetId: input.sizePresetId,
+    targetWidth: input.targetWidth,
+    targetHeight: input.targetHeight,
+  });
+  const settings = generationOptions(
+    { ...input, imageCount: baseQuote.imageCount },
+    dimensionPlan,
+  );
   const qualityFactor = { low: 1, medium: 2, high: 4 }[settings.quality];
-  const sizeFactor = Math.max(1, settings.width * settings.height / (1024 * 1024));
-  const total = process.env.GENERATION_PROVIDER === "grsai" ? Math.ceil(baseQuote.total * qualityFactor * sizeFactor) : baseQuote.total;
+  const sizeFactor = Math.max(
+    1,
+    (settings.width * settings.height) / (1024 * 1024),
+  );
+  const total =
+    process.env.GENERATION_PROVIDER === "grsai"
+      ? Math.ceil(baseQuote.total * qualityFactor * sizeFactor)
+      : baseQuote.total;
   return {
     ...baseQuote,
-    total, subtotal: total, discount: 0, generationSettings: settings, dimensionPlan,
-    pricingNote: "网站内测积分报价，按画布及质量估算；不是 GrsAI 账单，实际用量以返回记录为准。"
+    total,
+    subtotal: total,
+    discount: 0,
+    generationSettings: settings,
+    dimensionPlan,
+    pricingNote:
+      "网站内测积分报价，按画布及质量估算；不是 GrsAI 账单，实际用量以返回记录为准。",
   };
 }
 
@@ -116,9 +166,14 @@ async function refreshJob(db, userId, row) {
     await db.query(
       `UPDATE jobs SET status = $1, status_label = $2, progress = $3
        WHERE id = $4 AND user_id = $5 AND settled = FALSE`,
-      [nextStatus, statusLabel(nextStatus), progress, row.id, userId]
+      [nextStatus, statusLabel(nextStatus), progress, row.id, userId],
     );
-    return (await db.query("SELECT * FROM jobs WHERE id = $1 AND user_id = $2", [row.id, userId])).rows[0];
+    return (
+      await db.query("SELECT * FROM jobs WHERE id = $1 AND user_id = $2", [
+        row.id,
+        userId,
+      ])
+    ).rows[0];
   }
 
   const dimensionPlan = jsonValue(row.dimension_plan, {});
@@ -130,7 +185,7 @@ async function refreshJob(db, userId, row) {
     modelIds,
     productName: row.product_name,
     internalPrompt: row.internal_prompt,
-    dimensionPlan
+    dimensionPlan,
   });
 
   await db.transaction(async (tx) => {
@@ -139,19 +194,23 @@ async function refreshJob(db, userId, row) {
                        results = $1::jsonb, settled = TRUE
        WHERE id = $2 AND user_id = $3 AND settled = FALSE
        RETURNING reserved_credits, project_id, product_name, pack_id`,
-      [JSON.stringify(results), row.id, userId]
+      [JSON.stringify(results), row.id, userId],
     );
     if (!claimed.rows.length) return;
 
     const reservation = Number(claimed.rows[0].reserved_credits);
-    const walletResult = await tx.query("SELECT balance, frozen FROM wallets WHERE user_id = $1 FOR UPDATE", [userId]);
+    const walletResult = await tx.query(
+      "SELECT balance, frozen FROM wallets WHERE user_id = $1 FOR UPDATE",
+      [userId],
+    );
     const wallet = walletResult.rows[0];
-    if (!wallet || Number(wallet.balance) < reservation) throw clientError("积分结算失败：余额不足");
+    if (!wallet || Number(wallet.balance) < reservation)
+      throw clientError("积分结算失败：余额不足");
     const nextBalance = Number(wallet.balance) - reservation;
     const nextFrozen = Math.max(0, Number(wallet.frozen) - reservation);
     await tx.query(
       "UPDATE wallets SET balance = $1, frozen = $2, updated_at = NOW() WHERE user_id = $3",
-      [nextBalance, nextFrozen, userId]
+      [nextBalance, nextFrozen, userId],
     );
     await tx.query(
       `INSERT INTO credit_ledger (id, user_id, type, amount, balance_after, title, project_id)
@@ -162,13 +221,21 @@ async function refreshJob(db, userId, row) {
         -reservation,
         nextBalance,
         `${claimed.rows[0].product_name} · ${quoteData.imageCount}张${PACKS[claimed.rows[0].pack_id]?.shortName || "图片"}`,
-        claimed.rows[0].project_id
-      ]
+        claimed.rows[0].project_id,
+      ],
     );
-    await tx.query("UPDATE projects SET status = 'completed' WHERE id = $1 AND user_id = $2", [claimed.rows[0].project_id, userId]);
+    await tx.query(
+      "UPDATE projects SET status = 'completed' WHERE id = $1 AND user_id = $2",
+      [claimed.rows[0].project_id, userId],
+    );
   });
 
-  return (await db.query("SELECT * FROM jobs WHERE id = $1 AND user_id = $2", [row.id, userId])).rows[0];
+  return (
+    await db.query("SELECT * FROM jobs WHERE id = $1 AND user_id = $2", [
+      row.id,
+      userId,
+    ])
+  ).rows[0];
 }
 
 export async function getAdminOverview(db) {
@@ -184,15 +251,19 @@ export async function getAdminOverview(db) {
     `SELECT u.id, u.phone, u.display_name, u.role, u.status, u.created_at,
             w.balance, w.frozen
      FROM users u JOIN wallets w ON w.user_id = u.id
-     ORDER BY u.created_at DESC LIMIT 20`
+     ORDER BY u.created_at DESC LIMIT 20`,
   );
   const jobsResult = await db.query("SELECT model_ids, image_count FROM jobs");
   const modelUsage = {};
   for (const job of jobsResult.rows) {
     const ids = jsonValue(job.model_ids, []);
-    for (const id of ids) modelUsage[id] = (modelUsage[id] || 0) + Math.round(Number(job.image_count) / Math.max(ids.length, 1));
+    for (const id of ids)
+      modelUsage[id] =
+        (modelUsage[id] || 0) +
+        Math.round(Number(job.image_count) / Math.max(ids.length, 1));
   }
   return {
+    operations: await (await import("./task-operations.mjs")).queueOverview(db),
     metrics: metricsResult.rows[0],
     modelUsage,
     users: usersResult.rows.map((row) => ({
@@ -202,36 +273,53 @@ export async function getAdminOverview(db) {
       role: row.role,
       status: row.status,
       balance: Number(row.balance) - Number(row.frozen),
-      createdAt: iso(row.created_at)
-    }))
+      createdAt: iso(row.created_at),
+    })),
   };
 }
 
 export async function bootstrap(db, user) {
   const activeJobs = await db.query(
     "SELECT * FROM jobs WHERE user_id = $1 AND status NOT IN ('completed', 'failed') ORDER BY created_at DESC",
-    [user.id]
+    [user.id],
   );
   for (const row of activeJobs.rows) await refreshJob(db, user.id, row);
 
-  const [walletResult, projectsResult, jobsResult, ledgerResult, countsResult] = await Promise.all([
-    db.query("SELECT balance, frozen FROM wallets WHERE user_id = $1", [user.id]),
-    db.query("SELECT * FROM projects WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100", [user.id]),
-    db.query("SELECT * FROM jobs WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100", [user.id]),
-    db.query("SELECT * FROM credit_ledger WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100", [user.id]),
-    db.query(`
+  const [walletResult, projectsResult, jobsResult, ledgerResult, countsResult] =
+    await Promise.all([
+      db.query("SELECT balance, frozen FROM wallets WHERE user_id = $1", [
+        user.id,
+      ]),
+      db.query(
+        "SELECT * FROM projects WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100",
+        [user.id],
+      ),
+      db.query(
+        "SELECT * FROM jobs WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100",
+        [user.id],
+      ),
+      db.query(
+        "SELECT * FROM credit_ledger WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100",
+        [user.id],
+      ),
+      db.query(
+        `
       SELECT
         COUNT(*)::int AS projects,
         (SELECT COALESCE(SUM(jsonb_array_length(results)), 0)::int FROM jobs WHERE user_id=$1) AS completed_images,
         COUNT(*) FILTER (WHERE status = 'completed')::int AS completed_jobs,
         COUNT(*) FILTER (WHERE status = 'failed')::int AS failed_jobs
-      FROM projects WHERE user_id = $1`, [user.id])
-  ]);
+      FROM projects WHERE user_id = $1`,
+        [user.id],
+      ),
+    ]);
 
   const wallet = walletResult.rows[0] || { balance: 0, frozen: 0 };
   const counts = countsResult.rows[0];
   const finished = Number(counts.completed_jobs) + Number(counts.failed_jobs);
-  const successRate = finished ? `${((Number(counts.completed_jobs) / finished) * 100).toFixed(1)}%` : "—";
+  const successRate = finished
+    ? `${((Number(counts.completed_jobs) / finished) * 100).toFixed(1)}%`
+    : "—";
   const models = user.role === "admin" ? getRuntimeModels() : [];
   return {
     account: {
@@ -242,8 +330,16 @@ export async function bootstrap(db, user) {
       balance: Number(wallet.balance) - Number(wallet.frozen),
       totalBalance: Number(wallet.balance),
       frozen: Number(wallet.frozen),
-      plan: user.role === "admin" ? "管理员" : "正式用户"
+      plan: user.role === "admin" ? "管理员" : "正式用户",
     },
+    materialAnalysis: {
+      configured: Boolean(process.env.GRSAI_VISION_MODEL),
+      required: process.env.MATERIAL_ANALYSIS_ENABLED === "true",
+    },
+    generationConfigured:
+      process.env.GENERATION_PROVIDER === "grsai"
+        ? Boolean(process.env.GRSAI_API_KEY)
+        : false,
     generationProvider: process.env.GENERATION_PROVIDER || "mock",
     models,
     packs: Object.values(PACKS),
@@ -256,87 +352,254 @@ export async function bootstrap(db, user) {
       title: row.title,
       amount: Number(row.amount),
       balanceAfter: Number(row.balance_after),
-      createdAt: iso(row.created_at)
+      createdAt: iso(row.created_at),
     })),
     stats: {
       projects: Number(counts.projects),
       completedImages: Number(counts.completed_images),
       successRate,
-      savedHours: Math.round(Number(counts.completed_images) * 0.25)
+      savedHours: Math.round(Number(counts.completed_images) * 0.25),
     },
-    ...(user.role === "admin" ? { admin: await getAdminOverview(db) } : {})
+    ...(user.role === "admin" ? { admin: await getAdminOverview(db) } : {}),
   };
 }
 
-export async function createProject(db, user, input) {
+function stableValue(value) {
+  if (Array.isArray(value)) return value.map(stableValue);
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .filter((k) => k !== "requestKey")
+        .map((k) => [k, stableValue(value[k])]),
+    );
+  return value;
+}
+export async function createProject(db, user, input, options = {}) {
+  const requestKey = input.requestKey ? String(input.requestKey) : null;
+  if (requestKey && !/^[A-Za-z0-9_-]{16,100}$/.test(requestKey))
+    throw clientError("提交编号格式无效");
+  const requestHash = createHash("sha256")
+    .update(
+      JSON.stringify(
+        stableValue({
+          ...input,
+          parent: options.parentJobId || null,
+          slot: options.redoSlotIndex ?? null,
+        }),
+      ),
+    )
+    .digest("hex");
+  const repeated = async (tx) => {
+    if (!requestKey) return null;
+    const row = (
+      await tx.query("SELECT * FROM jobs WHERE user_id=$1 AND request_key=$2", [
+        user.id,
+        requestKey,
+      ])
+    ).rows[0];
+    if (!row) return null;
+    if (row.request_hash !== requestHash)
+      throw clientError("同一提交编号的参数已改变，请刷新报价后重新提交", 409);
+    const project = (
+      await tx.query("SELECT * FROM projects WHERE id=$1", [row.project_id])
+    ).rows[0];
+    return { project: mapProject(project), job: mapJob(row), replayed: true };
+  };
+  const existing = await repeated(db);
+  if (existing) return existing;
   const provider = process.env.GENERATION_PROVIDER || "mock";
-  if (provider !== "mock" && provider !== "grsai") throw clientError("生图服务配置无效");
-  if (provider === "grsai" && !process.env.GRSAI_API_KEY) throw clientError("GrsAI 密钥尚未配置");
+  if (provider !== "mock" && provider !== "grsai")
+    throw clientError("生图服务配置无效");
+  if (provider === "grsai" && !process.env.GRSAI_API_KEY)
+    throw clientError("GrsAI 密钥尚未配置");
   const quickMode = Boolean(input.quickMode);
   let analysis;
-  if (quickMode && provider === "grsai" && process.env.MATERIAL_ANALYSIS_ENABLED === "true") {
-    if (!input.analysisId || input.confirmedPlan !== true) throw clientError("请先分析素材并确认商品资料和套图方案");
-    const record = (await db.query("SELECT * FROM material_analyses WHERE id=$1 AND user_id=$2", [input.analysisId, user.id])).rows[0];
-    if (!record || record.project_id) throw clientError("分析方案不存在或已使用，请重新分析");
-    analysis = { ...record, plan: jsonValue(record.plan, {}), upload_ids: jsonValue(record.upload_ids, []) };
-    if (!analysis.plan.ready) throw clientError("素材仍有待确认问题，请补充资料后重新分析");
-    const ids = Array.isArray(input.referenceUploadIds) ? input.referenceUploadIds : [];
-    if (ids.length !== analysis.upload_ids.length || ids.some((id) => !analysis.upload_ids.includes(id))) throw clientError("素材已变化，请重新分析");
+  if (
+    (input.analysisId ||
+      (quickMode && process.env.MATERIAL_ANALYSIS_ENABLED === "true")) &&
+    provider === "grsai"
+  ) {
+    if (!input.analysisId || input.confirmedPlan !== true)
+      throw clientError("请先分析素材并确认商品资料和套图方案");
+    const record = (
+      await db.query(
+        "SELECT * FROM material_analyses WHERE id=$1 AND user_id=$2",
+        [input.analysisId, user.id],
+      )
+    ).rows[0];
+    if (!record || record.project_id)
+      throw clientError("分析方案不存在或已使用，请重新分析");
+    analysis = {
+      ...record,
+      plan: jsonValue(record.plan, {}),
+      upload_ids: jsonValue(record.upload_ids, []),
+    };
+    if (!analysis.plan.ready)
+      throw clientError("素材仍有待确认问题，请补充资料后重新分析");
+    const ids = Array.isArray(input.referenceUploadIds)
+      ? input.referenceUploadIds
+      : [];
+    if (
+      ids.length !== analysis.upload_ids.length ||
+      ids.some((id) => !analysis.upload_ids.includes(id))
+    )
+      throw clientError("素材已变化，请重新分析");
   }
-  const effectiveInput = quickMode ? {
-    ...input,
-    packId: "listing6",
-    imageCount: analysis ? analysis.plan.slots.length : 7,
-    sizePresetId: "amazon-square",
-    targetWidth: Number(input.targetWidth) === 1024 ? 1024 : 2000,
-    targetHeight: Number(input.targetWidth) === 1024 ? 1024 : 2000
-  } : input;
-  const productName = String(analysis ? analysis.plan.productName : effectiveInput.productName || "").trim();
+  const effectiveInput = quickMode
+    ? {
+        ...input,
+        packId: "listing6",
+        imageCount: analysis ? analysis.plan.slots.length : 7,
+        sizePresetId: "amazon-square",
+        targetWidth: Number(input.targetWidth) === 1024 ? 1024 : 2000,
+        targetHeight: Number(input.targetWidth) === 1024 ? 1024 : 2000,
+      }
+    : input;
+  if (analysis) effectiveInput.imageCount = analysis.plan.slots.length;
+  const productName = String(
+    analysis ? analysis.plan.productName : effectiveInput.productName || "",
+  ).trim();
   if (!productName) throw clientError("请填写产品名称");
   if (productName.length > 100) throw clientError("产品名称不能超过100个字符");
-  const uploadRows = await validateUserUploads(db, user.id, effectiveInput.referenceUploadIds, { required: quickMode });
+  const uploadRows = await validateUserUploads(
+    db,
+    user.id,
+    effectiveInput.referenceUploadIds,
+    { required: quickMode },
+  );
   const referenceUploadIds = uploadRows.map((row) => row.id);
   const modelIds = selectBackendModelIds();
   const projectQuote = buildQuote(effectiveInput, modelIds);
-  if (analysis) projectQuote.slots = analysis.plan.slots.map((slot) => slot.title);
+  if (analysis)
+    projectQuote.slots = analysis.plan.slots.map((slot) => slot.title);
+  if (options.redoSlot) projectQuote.slots = [options.redoSlot];
   const dimensionPlan = projectQuote.dimensionPlan;
-  const canvas = provider === "grsai" ? projectQuote.generationSettings : { width: dimensionPlan.apiWidth, height: dimensionPlan.apiHeight };
+  const canvas =
+    provider === "grsai"
+      ? projectQuote.generationSettings
+      : { width: dimensionPlan.apiWidth, height: dimensionPlan.apiHeight };
   const sizeRequirement = `最终交付 ${dimensionPlan.targetWidth}×${dimensionPlan.targetHeight} 像素；生成画布 ${canvas.width}×${canvas.height} 像素；所有主体、文字和卖点必须放在安全区域内，方便最终裁剪和缩放。`;
   const projectId = createId("prj");
   const jobId = createId("job");
-  const marketplace = String(effectiveInput.marketplace || "美国站").slice(0, 30);
-  const packId = PACKS[effectiveInput.packId] ? effectiveInput.packId : "listing6";
-  const sellingPoints = String(effectiveInput.sellingPoints || "").slice(0, 2_000);
+  const marketplace = String(effectiveInput.marketplace || "美国站").slice(
+    0,
+    30,
+  );
+  const packId = PACKS[effectiveInput.packId]
+    ? effectiveInput.packId
+    : "listing6";
+  const sellingPoints = String(effectiveInput.sellingPoints || "").slice(
+    0,
+    2_000,
+  );
+  const productFacts = Object.fromEntries(
+    ["dimensions", "material", "packageContents", "certifications"].map(
+      (key) => [
+        key,
+        String(input[key] || "")
+          .trim()
+          .slice(0, 1500),
+      ],
+    ),
+  );
+  const settingsSnapshot = {
+    productName,
+    marketplace,
+    category: String(input.category || "").slice(0, 200),
+    audience: String(input.audience || "").slice(0, 500),
+    sellingPoints,
+    ...productFacts,
+    factsSource: String(input.factsSource || "用户填写并确认").slice(0, 500),
+    packId,
+    imageCount: projectQuote.imageCount,
+    targetWidth: dimensionPlan.targetWidth,
+    targetHeight: dimensionPlan.targetHeight,
+    sizePresetId: input.sizePresetId,
+    quality: projectQuote.generationSettings.quality,
+    generationMode: projectQuote.generationSettings.mode,
+    referenceUploadIds,
+    redoSlotIndex: options.redoSlotIndex,
+  };
   const internalPrompt = buildInternalPrompt({
     productName,
     marketplace,
     category: input.category,
     audience: input.audience,
-    sellingPoints: analysis ? analysis.plan.facts.map((fact) => fact.text).join("；") : sellingPoints,
+    sellingPoints: analysis
+      ? analysis.plan.facts.map((fact) => fact.text).join("；")
+      : sellingPoints,
+    productFacts,
+    factsSource: settingsSnapshot.factsSource,
     sizeRequirement,
     packId,
-    slots: projectQuote.slots
+    slots: projectQuote.slots,
   });
 
-  await db.transaction(async (tx) => {
-    if (analysis) {
-      const claimed = await tx.query("UPDATE material_analyses SET project_id=$1 WHERE id=$2 AND user_id=$3 AND project_id IS NULL RETURNING id", [projectId, analysis.id, user.id]);
-      if (!claimed.rows.length) throw clientError("方案已用于创建任务，请勿重复提交");
+  const replayed = await db.transaction(async (tx) => {
+    const control = (
+      await tx.query("SELECT * FROM queue_control WHERE id=1 FOR UPDATE")
+    ).rows[0];
+    const walletResult = await tx.query(
+      "SELECT balance, frozen FROM wallets WHERE user_id = $1 FOR UPDATE",
+      [user.id],
+    );
+    const duplicate = await repeated(tx);
+    if (duplicate) return duplicate;
+    if (provider === "grsai") {
+      if (control.paused)
+        throw clientError("管理员已暂停新任务，请稍后再提交", 503);
+      const pending = Number(
+        (
+          await tx.query(
+            "SELECT COUNT(*)::int AS n FROM jobs WHERE user_id=$1 AND settled=FALSE",
+            [user.id],
+          )
+        ).rows[0].n,
+      );
+      if (pending >= control.per_user_limit)
+        throw clientError(
+          `当前账号最多允许${control.per_user_limit}个未结束任务，请等待或取消排队任务`,
+          429,
+        );
     }
-    const walletResult = await tx.query("SELECT balance, frozen FROM wallets WHERE user_id = $1 FOR UPDATE", [user.id]);
+    if (analysis) {
+      const claimed = await tx.query(
+        "UPDATE material_analyses SET project_id=$1 WHERE id=$2 AND user_id=$3 AND project_id IS NULL RETURNING id",
+        [projectId, analysis.id, user.id],
+      );
+      if (!claimed.rows.length)
+        throw clientError("方案已用于创建任务，请勿重复提交");
+    }
     const wallet = walletResult.rows[0];
-    const available = wallet ? Number(wallet.balance) - Number(wallet.frozen) : 0;
-    if (available < projectQuote.total) throw clientError("积分不足，请充值后再创建任务");
+    const available = wallet
+      ? Number(wallet.balance) - Number(wallet.frozen)
+      : 0;
+    if (available < projectQuote.total)
+      throw clientError("积分不足，请充值后再创建任务");
     await tx.query(
       "UPDATE wallets SET frozen = frozen + $1, updated_at = NOW() WHERE user_id = $2",
-      [projectQuote.total, user.id]
+      [projectQuote.total, user.id],
     );
     await tx.query(
       `INSERT INTO projects
        (id, user_id, name, marketplace, pack_id, image_count, dimension_plan, model_ids, status,
         selling_points, size_requirement, reference_upload_ids, quick_mode)
        VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, 'queued', $9, $10, $11::jsonb, $12)`,
-      [projectId, user.id, productName, marketplace, packId, projectQuote.imageCount, JSON.stringify(dimensionPlan), JSON.stringify(modelIds), sellingPoints, sizeRequirement, JSON.stringify(referenceUploadIds), quickMode]
+      [
+        projectId,
+        user.id,
+        productName,
+        marketplace,
+        packId,
+        projectQuote.imageCount,
+        JSON.stringify(dimensionPlan),
+        JSON.stringify(modelIds),
+        sellingPoints,
+        sizeRequirement,
+        JSON.stringify(referenceUploadIds),
+        quickMode,
+      ],
     );
     await tx.query(
       `INSERT INTO jobs
@@ -344,35 +607,93 @@ export async function createProject(db, user, input) {
         size_requirement, quote, internal_prompt, reserved_credits, status, status_label, progress,
         reference_upload_ids, quick_mode)
        VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9, $10::jsonb, $11, $12, 'queued', '排队中', 8, $13::jsonb, $14)`,
-      [jobId, user.id, projectId, productName, packId, projectQuote.imageCount, JSON.stringify(dimensionPlan), JSON.stringify(modelIds), sizeRequirement, JSON.stringify(projectQuote), internalPrompt, projectQuote.total, JSON.stringify(referenceUploadIds), quickMode]
+      [
+        jobId,
+        user.id,
+        projectId,
+        productName,
+        packId,
+        projectQuote.imageCount,
+        JSON.stringify(dimensionPlan),
+        JSON.stringify(modelIds),
+        sizeRequirement,
+        JSON.stringify(projectQuote),
+        internalPrompt,
+        projectQuote.total,
+        JSON.stringify(referenceUploadIds),
+        quickMode,
+      ],
     );
-    await tx.query("UPDATE jobs SET generation_provider = $1 WHERE id = $2", [provider, jobId]);
-    if (provider === "grsai") await tx.query("UPDATE jobs SET generation_settings=$1::jsonb WHERE id=$2", [JSON.stringify(projectQuote.generationSettings), jobId]);
-    if (analysis) await tx.query("UPDATE jobs SET generation_plan=$1::jsonb WHERE id=$2", [JSON.stringify({ ...analysis.plan, uploadIds: analysis.upload_ids }), jobId]);
+    await tx.query(
+      "UPDATE jobs SET generation_provider=$1,request_key=$2,request_hash=$3,project_settings=$4::jsonb,parent_job_id=$5 WHERE id=$6",
+      [
+        provider,
+        requestKey,
+        requestHash,
+        JSON.stringify(settingsSnapshot),
+        options.parentJobId || null,
+        jobId,
+      ],
+    );
+    if (provider === "grsai")
+      await tx.query(
+        "UPDATE jobs SET generation_settings=$1::jsonb WHERE id=$2",
+        [JSON.stringify(projectQuote.generationSettings), jobId],
+      );
+    if (analysis)
+      await tx.query("UPDATE jobs SET generation_plan=$1::jsonb WHERE id=$2", [
+        JSON.stringify({ ...analysis.plan, uploadIds: analysis.upload_ids }),
+        jobId,
+      ]);
+    if (options.confirmedPlan)
+      await tx.query("UPDATE jobs SET generation_plan=$1::jsonb WHERE id=$2", [JSON.stringify(options.confirmedPlan), jobId]);
+    await attachUploadsToProject(tx, user.id, projectId, referenceUploadIds);
+    await writeAudit(tx, {
+      actorUserId: user.id,
+      action: "project.create",
+      targetType: "project",
+      targetId: projectId,
+      metadata: { jobId, credits: projectQuote.total },
+    });
   });
 
-  await attachUploadsToProject(db, user.id, projectId, referenceUploadIds);
-
-  await writeAudit(db, {
-    actorUserId: user.id,
-    action: "project.create",
-    targetType: "project",
-    targetId: projectId,
-    metadata: { jobId, credits: projectQuote.total }
-  });
-  const project = (await db.query("SELECT * FROM projects WHERE id = $1 AND user_id = $2", [projectId, user.id])).rows[0];
-  const job = (await db.query("SELECT * FROM jobs WHERE id = $1 AND user_id = $2", [jobId, user.id])).rows[0];
+  if (replayed) return replayed;
+  const project = (
+    await db.query("SELECT * FROM projects WHERE id = $1 AND user_id = $2", [
+      projectId,
+      user.id,
+    ])
+  ).rows[0];
+  const job = (
+    await db.query("SELECT * FROM jobs WHERE id = $1 AND user_id = $2", [
+      jobId,
+      user.id,
+    ])
+  ).rows[0];
   return { project: mapProject(project), job: mapJob(job) };
 }
 
 export async function getJob(db, user, id) {
-  const result = await db.query("SELECT * FROM jobs WHERE id = $1 AND user_id = $2", [id, user.id]);
+  const result = await db.query(
+    "SELECT * FROM jobs WHERE id = $1 AND user_id = $2",
+    [id, user.id],
+  );
   if (!result.rows.length) return null;
-  return mapJob(await refreshJob(db, user.id, result.rows[0]));
+  const job = mapJob(await refreshJob(db, user.id, result.rows[0]));
+  job.supplierTasks = (
+    await db.query(
+      "SELECT slot_index,state,supplier_id,error,attempts,updated_at FROM supplier_tasks WHERE job_id=$1 ORDER BY slot_index",
+      [id],
+    )
+  ).rows;
+  return job;
 }
 
 export async function getGenerationPayload(db, user, id) {
-  const result = await db.query("SELECT * FROM jobs WHERE id = $1 AND user_id = $2", [id, user.id]);
+  const result = await db.query(
+    "SELECT * FROM jobs WHERE id = $1 AND user_id = $2",
+    [id, user.id],
+  );
   const row = result.rows[0];
   if (!row) return null;
   const dimensionPlan = jsonValue(row.dimension_plan, {});
@@ -380,17 +701,19 @@ export async function getGenerationPayload(db, user, id) {
   const referenceUploadIds = jsonValue(row.reference_upload_ids, []);
   let references = [];
   if (referenceUploadIds.length) {
-    const placeholders = referenceUploadIds.map((_, index) => `$${index + 2}`).join(", ");
+    const placeholders = referenceUploadIds
+      .map((_, index) => `$${index + 2}`)
+      .join(", ");
     const uploadResult = await db.query(
       `SELECT id, original_name, storage_path, mime_type FROM uploads
        WHERE user_id = $1 AND id IN (${placeholders}) ORDER BY created_at`,
-      [user.id, ...referenceUploadIds]
+      [user.id, ...referenceUploadIds],
     );
     references = uploadResult.rows.map((upload) => ({
       id: upload.id,
       name: upload.original_name,
       mimeType: upload.mime_type,
-      path: resolveUploadPath(upload.storage_path)
+      path: resolveUploadPath(upload.storage_path),
     }));
   }
   return {
@@ -399,6 +722,6 @@ export async function getGenerationPayload(db, user, id) {
     count: quoteData.imageCount,
     dimensionPlan,
     references,
-    quickMode: Boolean(row.quick_mode)
+    quickMode: Boolean(row.quick_mode),
   };
 }

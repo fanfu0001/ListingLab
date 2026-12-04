@@ -117,6 +117,9 @@ test("注册、登录、用户隔离、CSRF 和管理员权限", async (t) => {
   assert.equal((await userB.request("GET", `/api/jobs/${jobId}`)).status, 404);
   assert.equal((await userB.request("GET", `/demo/result/${jobId}/1.svg`)).status, 404);
   assert.equal((await userB.request("GET", "/api/admin/overview")).status, 403);
+  assert.equal((await userB.request("GET", "/api/admin/tasks")).status, 403);
+  assert.equal((await userB.request("POST", "/api/admin/queue", { paused: true, concurrency: 1, perUserLimit: 3 })).status, 403);
+  assert.equal((await userB.request("GET", "/api/admin/quality-samples")).status, 403);
   const stolenUpload = await userB.request("POST", "/api/projects", {
     quickMode: true,
     productName: "越权一键任务",

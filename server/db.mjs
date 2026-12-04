@@ -131,6 +131,34 @@ export async function migrateDatabase(db) {
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS generation_plan JSONB;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS generation_settings JSONB;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS acceptance JSONB;
+    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS request_key TEXT;
+    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS request_hash TEXT;
+    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS project_settings JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS parent_job_id TEXT;
+    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS lease_owner TEXT;
+    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS lease_until TIMESTAMPTZ;
+    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_job_request_key ON jobs(user_id,request_key);
+    CREATE TABLE IF NOT EXISTS queue_control (
+      id INTEGER PRIMARY KEY, paused BOOLEAN NOT NULL DEFAULT FALSE,
+      concurrency INTEGER NOT NULL DEFAULT 1 CHECK(concurrency BETWEEN 1 AND 4),
+      per_user_limit INTEGER NOT NULL DEFAULT 3 CHECK(per_user_limit BETWEEN 1 AND 20)
+    );
+    INSERT INTO queue_control(id) VALUES(1) ON CONFLICT DO NOTHING;
+    CREATE TABLE IF NOT EXISTS supplier_tasks (
+      job_id TEXT NOT NULL REFERENCES jobs(id), slot_index INTEGER NOT NULL,
+      state TEXT NOT NULL DEFAULT 'pending', supplier_id TEXT, result_url TEXT,
+      usage JSONB, error TEXT NOT NULL DEFAULT '', attempts INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY(job_id,slot_index)
+    );
+    ALTER TABLE supplier_tasks ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_supplier_id ON supplier_tasks(supplier_id) WHERE supplier_id IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS quality_samples (
+      id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id), user_id TEXT NOT NULL REFERENCES users(id),
+      category TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(job_id)
+    );
     CREATE TABLE IF NOT EXISTS material_analyses (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id),

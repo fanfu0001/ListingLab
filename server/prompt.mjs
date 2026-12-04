@@ -30,6 +30,7 @@ export function buildInternalPrompt(input) {
   if (sellingPoints) lines.push(`核心卖点：${sellingPoints}`);
   if (sizeRequirement) lines.push(`必须遵守的图片尺寸要求：${sizeRequirement}`);
 
+  if(input.productFacts) lines.push(`用户确认商品资料（未填写表示未知，不得猜测）：${JSON.stringify(input.productFacts)}；资料来源：${cleanText(input.factsSource,500)}`);
   return lines.join("\n");
 }
 

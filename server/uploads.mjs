@@ -78,7 +78,8 @@ export async function saveUserUploads(db, user, request) {
 }
 
 export async function validateUserUploads(db, userId, rawIds, { required = false } = {}) {
-  const ids = [...new Set((Array.isArray(rawIds) ? rawIds : []).map(String).filter(Boolean))].slice(0, 10);
+  const ids = [...new Set((Array.isArray(rawIds) ? rawIds : []).map(String).filter(Boolean))];
+  if(ids.length>10)throw clientError("参考素材最多10张，请先移除多余图片");
   if (required && !ids.length) throw clientError("一键生图请至少上传1张产品图或参考图");
   if (!ids.length) return [];
   const placeholders = ids.map((_, index) => `$${index + 2}`).join(", ");

@@ -7,8 +7,8 @@ import { clientError } from "./errors.mjs";
 export async function resultArchive(job, userId) {
   if (job.generationProvider !== "grsai" || !["completed", "failed"].includes(job.status) || !job.results.length) throw clientError("任务结束并有可下载图片后，才能打包下载");
   const files = job.results.map((result, index) => ({
-    file: path.join(resultRoot, userId, job.id, `${index + 1}.png`),
-    name: `${String(index + 1).padStart(2, "0")}-${String(result.slot).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").slice(0, 60)}.png`
+    file: path.join(resultRoot, userId, job.id, `${(result.slotIndex ?? index) + 1}.png`),
+    name: `${String((result.slotIndex ?? index) + 1).padStart(2, "0")}-${String(result.slot).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").slice(0, 60)}.png`
   }));
   for (const item of files) { try { await access(item.file); } catch { throw clientError("部分结果文件不存在，暂时无法打包", 404); } }
   const zip = new yazl.ZipFile();
