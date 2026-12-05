@@ -531,13 +531,13 @@ function renderRecentProjects() {
     .map((project, index) => {
       const pack = getPack(project.packId);
       return `
-      <article class="project-row">
+      <button class="project-row" type="button" data-project-id="${escapeHtml(project.id)}" aria-label="打开项目：${escapeHtml(project.name)}">
         <div class="project-thumb" style="filter:hue-rotate(${index * 34}deg)"></div>
         <div class="project-main"><strong>${escapeHtml(project.name)}</strong><small>${project.quickMode ? "铺货一键模式 · " : ""}${escapeHtml(project.id)}</small></div>
         <span class="project-meta">${escapeHtml(project.marketplace)}</span>
         <span class="project-meta">${escapeHtml(pack?.shortName || project.packId)}</span>
         <span class="status-badge ${project.status}">${statusCopy[project.status] || project.status}</span>
-      </article>`;
+      </button>`;
     })
     .join("");
 }
@@ -1012,6 +1012,15 @@ function renderTasks() {
 }
 
 function bindJobList() {
+  $("#recent-projects").addEventListener("click", async (event) => {
+    const project = event.target.closest("[data-project-id]");
+    if (!project) return;
+    const job = state.data.jobs.find(item => item.projectId === project.dataset.projectId);
+    if (!job) return showToast("此项目暂无对应任务，请刷新后重试");
+    state.currentJobId = job.id;
+    switchView("tasks");
+    await openJob(job.id);
+  });
   $("#job-list").addEventListener("click", (event) => {
     const row = event.target.closest("[data-job-id]");
     if (row) openJob(row.dataset.jobId);
@@ -1019,6 +1028,7 @@ function bindJobList() {
 }
 
 async function openJob(jobId) {
+  clearInterval(state.pollTimer);
   try {
     const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`);
     state.currentJobId = job.id;
