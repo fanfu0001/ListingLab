@@ -646,7 +646,10 @@ export async function createProject(db, user, input, options = {}) {
         jobId,
       ]);
     if (options.confirmedPlan)
-      await tx.query("UPDATE jobs SET generation_plan=$1::jsonb WHERE id=$2", [JSON.stringify(options.confirmedPlan), jobId]);
+      await tx.query("UPDATE jobs SET generation_plan=$1::jsonb WHERE id=$2", [
+        JSON.stringify(options.confirmedPlan),
+        jobId,
+      ]);
     await attachUploadsToProject(tx, user.id, projectId, referenceUploadIds);
     await writeAudit(tx, {
       actorUserId: user.id,
@@ -686,6 +689,14 @@ export async function getJob(db, user, id) {
       [id],
     )
   ).rows;
+  job.chargedCredits = Number(
+    (
+      await db.query(
+        "SELECT COALESCE(-SUM(amount),0)::int AS charged FROM credit_ledger WHERE project_id=$1 AND user_id=$2 AND type='debit'",
+        [job.projectId, user.id],
+      )
+    ).rows[0].charged,
+  );
   return job;
 }
 

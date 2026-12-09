@@ -650,3 +650,5 @@ button { color: inherit; }
 .status-badge.waiting{background:#fff4df;color:#8b661a}.sample-detail pre{white-space:pre-wrap;overflow-wrap:anywhere}.sample-detail img{max-width:100%;max-height:280px;object-fit:contain}
 
 button.project-row{width:100%;border-right:0;border-left:0;border-bottom:0;border-radius:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}button.project-row:hover{background:#faf8f5}button.project-row:focus-visible{outline:2px solid var(--orange,#ff753f);outline-offset:3px}
+
+.readable-info{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px 16px;line-height:1.8}.readable-info dt{color:var(--muted)}.readable-info dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.result-info{padding:14px 0;border-top:1px solid var(--line)}

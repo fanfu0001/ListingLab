@@ -13,7 +13,7 @@ process.env.GRSAI_API_KEY = "test-only";
 process.env.MATERIAL_ANALYSIS_ENABLED = "false";
 const { getDb } = await import("../server/db.mjs");
 const { createProject, getJob } = await import("../server/store.mjs");
-const { processGeneration, claimGeneration } = await import(
+const { processGeneration, claimGeneration, settleGeneration } = await import(
   "../server/generation-worker.mjs"
 );
 const { updateQueue, cancelQueued, redoTask, saveQualitySample, handleTask } =
@@ -335,6 +335,71 @@ test("管理员补录编号仅查询下载并审计，不补扣积分；关闭�
     ),
     1,
   );
+});
+test("供应商等待期间仍占用并发，同账号下一任务不会抢跑，已提交任务仍能查询", async () => {
+  await updateQueue(db, user, {
+    paused: false,
+    concurrency: 1,
+    perUserLimit: 3,
+  });
+  const a = await create("供应商等待A");
+  const b = await create("同账号排队B");
+  await db.query(
+    "INSERT INTO users(id,phone,display_name,terms_accepted_at,privacy_accepted_at) VALUES('user_concurrency','13600000009','并发测试用户',NOW(),NOW())",
+  );
+  await db.query(
+    "INSERT INTO wallets(user_id,balance) VALUES('user_concurrency',5000)",
+  );
+  const c = await createProject(
+    db,
+    { id: "user_concurrency" },
+    {
+      productName: "其他账号C",
+      packId: "main1",
+      imageCount: 1,
+      targetWidth: 1024,
+      targetHeight: 1024,
+    },
+  );
+  const first = await claimGeneration(db, "waiting-owner");
+  assert.equal(first.id, a.job.id);
+  await db.query(
+    "INSERT INTO supplier_tasks(job_id,slot_index,state,supplier_id) VALUES($1,0,'running','concurrency-waiting-001')",
+    [a.job.id],
+  );
+  await db.query(
+    "UPDATE jobs SET status='waiting',lease_owner=NULL,lease_until=NULL,next_attempt_at=NOW()+INTERVAL '1 minute' WHERE id=$1",
+    [a.job.id],
+  );
+  assert.equal(await claimGeneration(db, "another-owner"), null);
+  await db.query("UPDATE jobs SET next_attempt_at=NOW() WHERE id=$1", [
+    a.job.id,
+  ]);
+  const resumed = await claimGeneration(db, "resume-owner");
+  assert.equal(resumed.id, a.job.id);
+  await db.query(
+    "UPDATE jobs SET lease_owner=NULL,lease_until=NULL,next_attempt_at=NOW()+INTERVAL '1 minute' WHERE id=$1",
+    [a.job.id],
+  );
+  await updateQueue(db, user, {
+    paused: false,
+    concurrency: 2,
+    perUserLimit: 3,
+  });
+  const other = await claimGeneration(db, "other-account-owner");
+  assert.equal(other.id, c.job.id);
+  await db.query(
+    "INSERT INTO supplier_tasks(job_id,slot_index,state,supplier_id) VALUES($1,0,'running','concurrency-waiting-002')",
+    [c.job.id],
+  );
+  await db.query(
+    "UPDATE jobs SET lease_owner=NULL,lease_until=NULL,next_attempt_at=NOW()+INTERVAL '1 minute' WHERE id=$1",
+    [c.job.id],
+  );
+  assert.equal(await claimGeneration(db, "must-not-start-B"), null);
+  await settleGeneration(db, await row(a.job.id), [], "测试结束");
+  await cancelQueued(db, user, b.job.id);
+  await settleGeneration(db, await row(c.job.id), [], "测试结束");
 });
 test("数据库租约控制全站并发且同账号串行，不会被另一个工作进程重复领取", async () => {
   const a = await create("租约A");

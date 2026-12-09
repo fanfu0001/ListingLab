@@ -9,6 +9,7 @@ const state = {
   generationMode: "native",
   analysis: null,
   reuseReferences: [],
+  jobReadVersion: 0,
   currentJobId: null,
   quote: null,
   quickQuote: null,
@@ -465,6 +466,8 @@ function modelStatus(model) {
 }
 
 function switchView(viewName, updateHash = true) {
+  state.jobReadVersion++;
+  if(viewName !== "tasks")clearInterval(state.pollTimer);
   if (viewName === "admin" && state.data?.account?.role !== "admin") {
     viewName = "dashboard";
     if (state.data) showToast("该页面仅管理员可访问");
@@ -478,12 +481,30 @@ function switchView(viewName, updateHash = true) {
   );
   $("#page-title").textContent = target.dataset.pageTitle;
   $("#page-eyebrow").textContent = target.dataset.pageEyebrow;
-  if (updateHash) history.replaceState(null, "", `#${viewName}`);
+  const nextHash = `#${viewName}${viewName === "tasks" && state.currentJobId ? "?job=" + encodeURIComponent(state.currentJobId) : ""}`;
+  if (updateHash && location.hash !== nextHash)
+    history.pushState(null, "", nextHash);
   window.scrollTo({ top: 0, behavior: "smooth" });
   if (viewName === "tasks") renderTasks();
 }
 
+function readRoute() {
+  const [view = "dashboard", query = ""] = location.hash.slice(1).split("?");
+  return {
+    view: view || "dashboard",
+    jobId: new URLSearchParams(query).get("job"),
+  };
+}
 function bindNavigation() {
+  const restore = () => {
+    if (!state.data) return;
+    $$("dialog[open]").forEach((dialog) => dialog.close());
+    const route = readRoute();
+    if (route.view === "tasks") state.currentJobId = route.jobId;
+    switchView(route.view, false);
+    if (route.view === "tasks" && route.jobId) openJob(route.jobId, false);
+  };
+  window.addEventListener("hashchange", restore);
   document.addEventListener("click", (event) => {
     const scrollTrigger = event.target.closest("[data-scroll-target]");
     if (scrollTrigger) {
@@ -832,7 +853,7 @@ function confirmGeneration(quotation, title) {
     const dialog = document.createElement("dialog");
     dialog.className = "generation-confirmation";
     const settings = quotation.generationSettings;
-    dialog.innerHTML = `<h2>确认生成任务</h2><p>${escapeHtml(title)}</p><dl><dt>张数</dt><dd>${quotation.imageCount} 张，逐张生成</dd><dt>交付尺寸</dt><dd>${quotation.dimensionPlan.finalSize} px</dd><dt>请求画布与质量</dt><dd>${escapeHtml(settings.note)}</dd><dt>预计冻结积分</dt><dd>${formatNumber(quotation.total)}；仅成功交付部分扣除</dd><dt>预计等待</dt><dd>${escapeHtml(settings.waitEstimate)}</dd></dl><p class="muted">生成会消耗 GrsAI 账户余额。大尺寸或较高质量会使用相应通道，实际费用以服务商账单为准，不支持自动退回已成功生成的服务商费用。</p><p>${escapeHtml(quotation.pricingNote)}</p><div class="confirmation-actions"><button type="button" data-cancel-generation>返回修改</button><button type="button" data-confirm-generation>确认并开始生成</button></div>`;
+    dialog.innerHTML = `<h2>确认生成任务</h2><p>${escapeHtml(title)}</p><dl><dt>张数</dt><dd>${quotation.imageCount} 张，逐张生成</dd><dt>交付尺寸</dt><dd>${quotation.dimensionPlan.finalSize} px</dd><dt>生成尺寸与质量</dt><dd>${settings.width} × ${settings.height} 像素 · ${{ low: "基础", medium: "标准", high: "精细" }[settings.quality] || settings.quality}</dd><dt>本次预留积分</dt><dd>${formatNumber(quotation.total)} 积分</dd><dt>预计等待</dt><dd>${escapeHtml(settings.waitEstimate)}</dd></dl><p class="muted">提交后先从可用积分中预留本次费用，完成后按成功张数扣除，未交付部分自动释放。预留不是额外收费。</p><p class="muted">${title.startsWith("仅重做") ? "本次重做单独计费；原任务已成功交付的费用不退回，原图片继续保留。" : "实际生图也会产生服务商费用，网站积分与服务商余额分别记账。"}</p><div class="confirmation-actions"><button type="button" data-cancel-generation>返回修改</button><button type="button" data-confirm-generation>确认并开始生成</button></div>`;
     let accepted = false;
     dialog
       .querySelector("[data-cancel-generation]")
@@ -1004,6 +1025,7 @@ function renderTasks() {
   if (job) {
     renderJobDetail(job);
     if (!["completed", "failed"].includes(job.status)) startPolling(job.id);
+    else openJob(job.id, false);
   } else {
     clearInterval(state.pollTimer);
     $("#job-detail").innerHTML =
@@ -1015,7 +1037,9 @@ function bindJobList() {
   $("#recent-projects").addEventListener("click", async (event) => {
     const project = event.target.closest("[data-project-id]");
     if (!project) return;
-    const job = state.data.jobs.find(item => item.projectId === project.dataset.projectId);
+    const job = state.data.jobs.find(
+      (item) => item.projectId === project.dataset.projectId,
+    );
     if (!job) return showToast("此项目暂无对应任务，请刷新后重试");
     state.currentJobId = job.id;
     switchView("tasks");
@@ -1027,11 +1051,16 @@ function bindJobList() {
   });
 }
 
-async function openJob(jobId) {
+async function openJob(jobId, updateHistory = true) {
+  const readVersion=++state.jobReadVersion;
   clearInterval(state.pollTimer);
   try {
     const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`);
+    if(readVersion !== state.jobReadVersion || readRoute().view !== "tasks")return;
     state.currentJobId = job.id;
+    const taskHash = `#tasks?job=${encodeURIComponent(job.id)}`;
+    if (updateHistory && location.hash !== taskHash)
+      history.pushState(null, "", taskHash);
     const index = state.data.jobs.findIndex((item) => item.id === job.id);
     if (index >= 0) state.data.jobs[index] = job;
     renderJobs();
@@ -1073,7 +1102,7 @@ function renderJobDetail(job) {
     <div class="progress-card">
       <div class="progress-head"><strong>${escapeHtml(job.statusLabel || statusCopy[job.status])}</strong><span>${job.progress}%</span></div>
       <div class="progress-bar"><i style="width:${job.progress}%"></i></div>
-      <p class="muted">预计生成 ${job.quote.imageCount} 张 · 成功后扣除 ${formatNumber(job.quote.total)} 积分</p>
+      <p class="muted">${job.settled ? (job.chargedCredits !== undefined ? `已交付 ${job.results.length} 张 · 实际扣除 ${formatNumber(job.chargedCredits)} 积分 · 本任务预留已解除` : "任务已结算，实际扣分请查看积分流水") : `预计 ${job.quote.imageCount} 张 · 预留 ${formatNumber(job.quote.total)} 积分，按成功张数结算`}</p>
       <p class="muted">最终尺寸：${escapeHtml(dimensionLabel)}</p>
       ${job.generationProvider === "grsai" ? `<p class="muted">${escapeHtml(job.generationSettings?.note || "旧版任务：1024×1024、low 生成后适配")}</p><p class="muted">${escapeHtml(job.generationSettings?.waitEstimate || "")}</p>` : dimensions?.note ? `<p class="muted">${escapeHtml(dimensions.note)}</p>` : ""}
     </div>
@@ -1081,34 +1110,10 @@ function renderJobDetail(job) {
     ${job.errorMessage ? `<p class="muted">${escapeHtml(job.errorMessage)}</p>` : ""}
     <section id="image-comparison"></section>
     <div class="task-actions"><button type="button" id="reuse-project" class="button button-small">复用资料与素材</button>${!job.settled ? '<button type="button" id="cancel-task" class="button button-small">取消未提交的排队任务</button>' : ""}</div>
-    <details class="generation-record"><summary>项目资料与供应商记录</summary><pre>${escapeHtml(JSON.stringify({ settings: job.projectSettings, confirmedPlan: job.confirmedPlan, parentJobId: job.parentJobId, supplierTasks: job.supplierTasks }, null, 2))}</pre></details>
-    ${job.settled && job.generationProvider === "grsai" ? `<div class="redo-controls"><label>重做图位 <select id="redo-slot">${job.quote.slots.map((slot, i) => `<option value="${i}">${i + 1}. ${escapeHtml(slot)}</option>`).join("")}</select></label><button type="button" id="redo-image" class="button button-small">查看单张费用并重做</button><p class="muted">创建独立的单张任务，保留原任务的所有图片；同样会消耗供应商余额。</p></div>` : ""}
+    ${renderReadableProject(job)}
+    ${job.settled && job.generationProvider === "grsai" ? `<div class="redo-controls"><label>重做图位 <select id="redo-slot">${job.quote.slots.map((slot, i) => `<option value="${i}">${i + 1}. ${escapeHtml(slot)}</option>`).join("")}</select></label><button type="button" id="redo-image" class="button button-small">查看单张费用并重做</button><p class="muted">仅为所选图位新建任务并单独收费；原任务费用不退回，原图片全部保留。</p></div>` : ""}
     ${results}
-    ${
-      job.results?.length
-        ? `<details class="generation-record"><summary>生成记录（请求参数 / 返回像素 / 用量 / 耗时）</summary><pre>${escapeHtml(
-            JSON.stringify(
-              job.results.map((result) => ({
-                slot: result.slot,
-                requestedModel: result.modelId,
-                requested: result.requestedSize,
-                source: result.sourceWidth
-                  ? `${result.sourceWidth}×${result.sourceHeight}`
-                  : "旧任务未记录",
-                delivered: `${result.width || dimensions?.targetWidth}×${result.height || dimensions?.targetHeight}`,
-                requestedQuality: result.quality,
-                elapsedSeconds: result.elapsedMs
-                  ? Math.round(result.elapsedMs / 1000)
-                  : null,
-                sizeMatched: result.sizeMatched,
-                usage: result.usage,
-              })),
-              null,
-              2,
-            ),
-          )}</pre></details>`
-        : ""
-    }
+    ${renderReadableResults(job)}
     ${
       job.generationProvider === "grsai" &&
       ["completed", "failed"].includes(job.status) &&
@@ -1350,12 +1355,15 @@ async function loadWorkspace(session) {
       showToast("微信和支付宝支付将在支付接口阶段接入。"),
     );
   }
-  const requestedView = location.hash.slice(1);
+  const requestedView = readRoute().view;
   const allowedView =
     requestedView === "admin" && state.data.account.role !== "admin"
       ? "dashboard"
       : requestedView;
+  if (allowedView === "tasks") state.currentJobId = readRoute().jobId;
   switchView($("#view-" + allowedView) ? allowedView : "dashboard", false);
+  if (allowedView === "tasks" && readRoute().jobId)
+    await openJob(readRoute().jobId, false);
   $("#loading-screen").hidden = true;
   $("#landing-shell").hidden = true;
   $("#auth-shell").hidden = true;
@@ -1370,7 +1378,7 @@ async function init() {
   try {
     const session = await api("/api/auth/me", { skipAuthHandling: true });
     if (session.authenticated) state.existingSession = session;
-    const requestedView = location.hash.slice(1);
+    const requestedView = readRoute().view;
     if (
       session.authenticated &&
       ["dashboard", "create", "tasks", "credits", "admin"].includes(
@@ -1565,19 +1573,18 @@ function bindPhaseControls() {
                 b.parentElement.append(box);
               }
               box.innerHTML =
-                "<pre>" +
-                escapeHtml(
-                  JSON.stringify(
-                    {
-                      settings: detail.job.projectSettings,
-                      plan: detail.job.confirmedPlan,
-                      acceptance: detail.job.acceptance,
-                    },
-                    null,
-                    2,
-                  ),
-                ) +
-                '</pre><div class="original-gallery-grid">' +
+                renderReadableProject(detail.job) +
+                renderReadableResults(detail.job) +
+                infoRows([
+                  [
+                    "验收结论",
+                    detail.job.acceptance?.state === "passed"
+                      ? "通过"
+                      : "待改进",
+                  ],
+                  ["验收说明", detail.job.acceptance?.notes],
+                ]) +
+                '<div class="original-gallery-grid">' +
                 detail.job.results
                   .map(
                     (r) =>
@@ -1743,4 +1750,58 @@ function renderPendingSubmission() {
       button.disabled = false;
     }
   });
+}
+
+function infoRows(entries) {
+  return (
+    '<dl class="readable-info">' +
+    entries
+      .map(
+        ([label, value]) =>
+          `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value || "未填写")}</dd>`,
+      )
+      .join("") +
+    "</dl>"
+  );
+}
+function renderReadableProject(job) {
+  const data = job.projectSettings || {};
+  const rows = [
+    ["产品名称", job.productName],
+    ["产品品类", data.category],
+    ["尺寸与单位", data.dimensions],
+    ["材质", data.material],
+    ["包装清单", data.packageContents],
+    ["目标人群", data.audience],
+    ["真实卖点", data.sellingPoints],
+    ["资料来源", data.factsSource],
+  ];
+  return `<details class="generation-record"><summary>商品资料</summary>${infoRows(rows)}</details>`;
+}
+function renderReadableResults(job) {
+  if (!job.results?.length) return "";
+  const quality = { low: "基础", medium: "标准", high: "精细" };
+  return `<details class="generation-record"><summary>图片尺寸与生成信息</summary>${job.results
+    .map(
+      (result) =>
+        `<section class="result-info"><strong>${escapeHtml(result.slot)}</strong>${infoRows(
+          [
+            ["交付尺寸", `${result.width} × ${result.height} 像素`],
+            [
+              "源图尺寸",
+              result.sourceWidth
+                ? `${result.sourceWidth} × ${result.sourceHeight} 像素`
+                : "旧任务未记录",
+            ],
+            ["质量", quality[result.quality] || "旧任务未记录"],
+            [
+              "耗时",
+              result.elapsedMs
+                ? `${Math.round(result.elapsedMs / 1000)} 秒`
+                : "旧任务未记录",
+            ],
+          ],
+        )}</section>`,
+    )
+    .join("")}</details>`;
 }

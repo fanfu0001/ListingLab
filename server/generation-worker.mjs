@@ -534,15 +534,19 @@ export async function claimGeneration(db, owner) {
     const active = Number(
       (
         await tx.query(
-          "SELECT COUNT(*)::int AS n FROM jobs WHERE generation_provider='grsai' AND lease_until>NOW()",
+          `SELECT COUNT(*)::int AS n FROM jobs a WHERE generation_provider='grsai' AND settled=FALSE AND (lease_until>NOW() OR EXISTS(SELECT 1 FROM supplier_tasks t WHERE t.job_id=a.id AND t.state IN ('submitting','running','download_pending')))`,
           [],
         )
       ).rows[0].n,
     );
-    if (active >= control.concurrency) return null;
     const row = (
       await tx.query(
-        `SELECT * FROM jobs j WHERE generation_provider='grsai' AND settled=FALSE AND status IN ('queued','waiting','generating') AND (lease_until IS NULL OR lease_until<NOW()) AND next_attempt_at<=NOW() AND NOT EXISTS(SELECT 1 FROM jobs a WHERE a.user_id=j.user_id AND a.lease_until>NOW()) ORDER BY next_attempt_at,created_at LIMIT 1 FOR UPDATE SKIP LOCKED`,
+        `SELECT * FROM jobs j WHERE generation_provider='grsai' AND settled=FALSE AND status IN ('queued','waiting','generating') AND (lease_until IS NULL OR lease_until<NOW()) AND next_attempt_at<=NOW()
+        AND NOT EXISTS(SELECT 1 FROM jobs a WHERE a.user_id=j.user_id AND a.lease_until>NOW())
+        AND (EXISTS(SELECT 1 FROM supplier_tasks t WHERE t.job_id=j.id AND t.state IN ('submitting','running','download_pending'))
+          OR ($1 < $2 AND NOT EXISTS(SELECT 1 FROM jobs a WHERE a.user_id=j.user_id AND a.id<>j.id AND a.settled=FALSE AND (a.lease_until>NOW() OR EXISTS(SELECT 1 FROM supplier_tasks t WHERE t.job_id=a.id AND t.state IN ('submitting','running','download_pending'))))))
+        ORDER BY next_attempt_at,created_at LIMIT 1 FOR UPDATE SKIP LOCKED`,
+        [active, control.concurrency],
       )
     ).rows[0];
     if (!row) return null;
