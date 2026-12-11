@@ -1482,6 +1482,12 @@ function renderReuseMaterials() {
     }),
   );
 }
+function renderMaterialAnalysis(result, reused = false) {
+  const output = $("#analysis-result");
+      $("#analysis-result").innerHTML =
+        `<h4>识别资料（逐条核对）</h4><ul>${result.facts.map((f) => `<li>${escapeHtml(f.text)} <small>来源：${f.fromUser ? "用户填写" : f.sources.map((i) => "图片" + (i + 1)).join("、")}</small></li>`).join("")}</ul><h4>拟生成 ${result.slots.length} 张</h4><ol>${result.slots.map((slot) => `<li><strong>${escapeHtml(slot.title)}</strong>：${escapeHtml(slot.direction)}（素材 ${slot.sources.map((n) => n + 1).join("、")}）</li>`).join("")}</ol>${result.questions.length ? `<h4>请补充资料后重新分析</h4><ul>${result.questions.map((q) => `<li>${escapeHtml(q)}</li>`).join("")}</ul>` : '<label><input type="checkbox" id="analysis-confirmed"> 我已核对资料来源及生成方案，确认后才提交生图</label>'}`;
+  output.insertAdjacentHTML("afterbegin", `<p><strong>${reused ? "已复用历史分析结果，请重新核对并确认；本次未调用模型、不产生分析费用。" : result.ready ? "分析完成，请核对以下方案并勾选确认。" : "分析完成，仍需补充以下必要信息。"}</strong></p>`);
+}
 function bindPhaseControls() {
   $("#analyze-materials").addEventListener("click", async () => {
     const button = $("#analyze-materials");
@@ -1535,9 +1541,7 @@ function bindPhaseControls() {
       state.imageCount = result.slots.length || 1;
       $("#image-count").value = String(state.imageCount);
       updateQuote();
-      $("#analysis-result").innerHTML =
-        `<h4>识别资料（逐条核对）</h4><ul>${result.facts.map((f) => `<li>${escapeHtml(f.text)} <small>来源：${f.fromUser ? "用户填写" : f.sources.map((i) => "图片" + (i + 1)).join("、")}</small></li>`).join("")}</ul><h4>拟生成 ${result.slots.length} 张</h4><ol>${result.slots.map((slot) => `<li><strong>${escapeHtml(slot.title)}</strong>：${escapeHtml(slot.direction)}（素材 ${slot.sources.map((n) => n + 1).join("、")}）</li>`).join("")}</ol>${result.questions.length ? `<h4>请补充资料后重新分析</h4><ul>${result.questions.map((q) => `<li>${escapeHtml(q)}</li>`).join("")}</ul>` : '<label><input type="checkbox" id="analysis-confirmed"> 我已核对资料来源及生成方案，确认后才提交生图</label>'}`;
-      output.insertAdjacentHTML("afterbegin", `<p><strong>${result.ready ? "分析完成，请核对以下方案并勾选确认。" : "分析完成，仍需补充以下必要信息。"}</strong></p>`);
+      renderMaterialAnalysis(result);
     } catch (error) {
       state.analysis = null;
       output.textContent = `分析未完成：${error.message}`;
@@ -1635,7 +1639,11 @@ function bindPhaseControls() {
   });
 }
 function bindTaskActions(job) {
-  $("#reuse-project").addEventListener("click", () => {
+  $("#reuse-project").addEventListener("click", async () => {
+    const button = $("#reuse-project");
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
     const data = job.projectSettings || {};
     setCreateMode("standard");
     uploadPickers.get("#reference-files").clear();
@@ -1652,7 +1660,7 @@ function bindTaskActions(job) {
       "#product-package": data.packageContents || "",
       "#product-certifications": data.certifications || "",
       "#facts-source": data.factsSource || "",
-      "#analysis-notes": job.confirmedPlan?.notes || "",
+      "#analysis-notes": (() => { const notes = job.confirmedPlan?.notes || ""; try { return JSON.parse(notes).notes ?? notes; } catch { return notes; } })(),
     };
     for (const [id, value] of Object.entries(values)) $(id).value = value;
     state.selectedPack = job.packId;
@@ -1676,7 +1684,24 @@ function bindTaskActions(job) {
     renderReuseMaterials();
     updateQuote();
     switchView("create");
-    showToast("已复用资料及历史素材，可移除或补充图片");
+    if (job.confirmedPlan?.slots?.length) {
+      $("#analysis-result").textContent = "正在恢复历史分析方案…";
+      const signature = materialSignature();
+      try {
+        const analysis = await api(`/api/jobs/${job.id}/reuse-analysis`, { method: "POST", body: "{}" });
+        if (signature !== materialSignature()) throw new Error("复用期间资料已修改，请重新分析当前素材");
+        state.analysis = { ...analysis, signature, uploadIds: job.referenceUploadIds };
+        renderMaterialAnalysis(analysis, true);
+      } catch (error) {
+        state.analysis = null;
+        $("#analysis-result").textContent = `历史分析未能恢复：${error.message}。资料和素材已保留，可重新分析。`;
+      }
+    } else {
+      $("#analysis-result").textContent = "原任务未保存分析结果，已复用资料和素材，可点击上方按钮进行分析。";
+    }
+    showToast("已复用资料、素材及可用的分析方案，请核对后确认");
+    } catch (error) { showToast(error.message); }
+    finally { button.disabled = false; }
   });
   $("#cancel-task")?.addEventListener("click", async () => {
     try {

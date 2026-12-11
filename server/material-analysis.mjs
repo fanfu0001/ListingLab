@@ -7,6 +7,16 @@ import { visionConfig } from "./vision-config.mjs";
 
 const types = new Set(["white", "photo", "dimension", "detail", "scene", "packaging", "unknown"]);
 const slots = new Set(["main", "appearance", "detail", "structure", "scene", "dimensions", "packaging"]);
+export async function reuseMaterialAnalysis(db, user, job) {
+  const previous = job.confirmedPlan;
+  if (!previous?.slots?.length || !Array.isArray(previous.facts) || !Array.isArray(previous.uploadIds)) throw clientError("原任务没有可复用的分析方案，请重新分析素材");
+  if (previous.uploadIds.length !== job.referenceUploadIds.length || previous.uploadIds.some(id => !job.referenceUploadIds.includes(id))) throw clientError("原方案与任务素材不一致，请重新分析");
+  await validateUserUploads(db, user.id, previous.uploadIds, { required: true });
+  const id = createId("ana");
+  const plan = structuredClone(previous);
+  await db.query("INSERT INTO material_analyses (id,user_id,upload_ids,plan) VALUES ($1,$2,$3::jsonb,$4::jsonb)", [id, user.id, JSON.stringify(previous.uploadIds), JSON.stringify(plan)]);
+  return { ...plan, id };
+}
 function text(value, max = 500) { return typeof value === "string" ? value.trim().slice(0, max) : ""; }
 
 export function validateMaterialPlan(raw, count, notes = "") {

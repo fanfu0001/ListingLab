@@ -13,7 +13,7 @@ import {
   resultRoot,
   startGenerationWorker,
 } from "./server/generation-worker.mjs";
-import { analyzeMaterials } from "./server/material-analysis.mjs";
+import { analyzeMaterials, reuseMaterialAnalysis } from "./server/material-analysis.mjs";
 import { resultArchive } from "./server/result-archive.mjs";
 import {
   queueOverview,
@@ -260,6 +260,11 @@ export async function buildApp() {
     const job = await getJob(db, request.auth.user, request.params.id);
     if (!job) throw httpError(404, "任务不存在");
     return job;
+  });
+  app.post("/api/jobs/:id/reuse-analysis", { preHandler: [authenticate, csrfGuard] }, async (request) => {
+    const job = await getJob(db, request.auth.user, request.params.id);
+    if (!job) throw httpError(404, "任务不存在");
+    return reuseMaterialAnalysis(db, request.auth.user, job);
   });
   app.get("/api/admin/overview", { preHandler: requireAdmin }, async () =>
     getAdminOverview(db),
