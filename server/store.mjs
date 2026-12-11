@@ -436,6 +436,8 @@ export async function createProject(db, user, input, options = {}) {
       plan: jsonValue(record.plan, {}),
       upload_ids: jsonValue(record.upload_ids, []),
     };
+    if (input.imageCount && Number(input.imageCount) !== analysis.plan.slots.length) throw clientError("生成张数与已确认方案不同，请按所选张数重新分析");
+    if (quickMode && analysis.plan.slots.length !== 7) throw clientError("一键生图固定七张，请重新分析生成七图方案");
     if (!analysis.plan.ready)
       throw clientError("素材仍有待确认问题，请补充资料后重新分析");
     const ids = Array.isArray(input.referenceUploadIds)
@@ -459,7 +461,7 @@ export async function createProject(db, user, input, options = {}) {
     : input;
   if (analysis) effectiveInput.imageCount = analysis.plan.slots.length;
   const productName = String(
-    analysis ? analysis.plan.productName : effectiveInput.productName || "",
+    effectiveInput.productName || analysis?.plan.productName || "",
   ).trim();
   if (!productName) throw clientError("请填写产品名称");
   if (productName.length > 100) throw clientError("产品名称不能超过100个字符");

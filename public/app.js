@@ -743,6 +743,9 @@ function bindProjectControls() {
     const card = event.target.closest("[data-pack-id]");
     if (!card) return;
     state.selectedPack = card.dataset.packId;
+    state.imageCount = state.data.packs.find(pack => pack.id === state.selectedPack).count;
+    $("#image-count").value = String(state.imageCount);
+    if (state.analysis) { state.analysis = null; $("#analysis-result").textContent = "交付类型已改变，请重新分析当前方案。"; }
     renderPacks();
     const defaults = {
       listing6: "amazon-square",
@@ -1412,6 +1415,7 @@ function materialSignature() {
     category: $("#category").value,
     audience: $("#audience").value,
     pack: state.selectedPack,
+    imageCount: state.imageCount,
     files: [...$("#reference-files").files].map((f) => [
       f.name,
       f.size,
@@ -1486,7 +1490,8 @@ function renderMaterialAnalysis(result, reused = false) {
   const output = $("#analysis-result");
       $("#analysis-result").innerHTML =
         `<h4>识别资料（逐条核对）</h4><ul>${result.facts.map((f) => `<li>${escapeHtml(f.text)} <small>来源：${f.fromUser ? "用户填写" : f.sources.map((i) => "图片" + (i + 1)).join("、")}</small></li>`).join("")}</ul><h4>拟生成 ${result.slots.length} 张</h4><ol>${result.slots.map((slot) => `<li><strong>${escapeHtml(slot.title)}</strong>：${escapeHtml(slot.direction)}（素材 ${slot.sources.map((n) => n + 1).join("、")}）</li>`).join("")}</ol>${result.questions.length ? `<h4>请补充资料后重新分析</h4><ul>${result.questions.map((q) => `<li>${escapeHtml(q)}</li>`).join("")}</ul>` : '<label><input type="checkbox" id="analysis-confirmed"> 我已核对资料来源及生成方案，确认后才提交生图</label>'}`;
-  output.insertAdjacentHTML("afterbegin", `<p><strong>${reused ? "已复用历史分析结果，请重新核对并确认；本次未调用模型、不产生分析费用。" : result.ready ? "分析完成，请核对以下方案并勾选确认。" : "分析完成，仍需补充以下必要信息。"}</strong></p>`);
+  if (result.warnings?.length) output.insertAdjacentHTML("beforeend", `<h4>生成提示（不阻止提交）</h4><ul>${result.warnings.map(w=>`<li>${escapeHtml(w)}</li>`).join("")}</ul>`);
+  output.insertAdjacentHTML("afterbegin", `<p><strong>${reused ? "已复用历史分析结果，请重新核对并确认；本次未调用模型、不产生分析费用。" : result.ready ? "分析完成，请核对以下方案并勾选确认。" : "分析完成，仍需确认商品或售卖款式信息。"}</strong></p>`);
 }
 function bindPhaseControls() {
   $("#analyze-materials").addEventListener("click", async () => {
@@ -1516,7 +1521,7 @@ function bindPhaseControls() {
       const showProgress = () => {
         const seconds = Math.floor((Date.now() - started) / 1000);
         button.textContent = `正在分析图片… ${seconds} 秒`;
-        output.textContent = `图片理解模型正在分析素材并规划图位，已等待 ${seconds} 秒。通常需要约 1–3 分钟；此时尚未提交生图，请勿重复点击。`;
+        output.textContent = `图片理解模型正在分析素材并规划图位，已等待 ${seconds} 秒。通常需要约 1–3 分钟，最长等待 5 分钟；此时尚未提交生图，请勿重复点击。`;
       };
       showProgress();
       timer = setInterval(showProgress, 1000);
@@ -1524,6 +1529,8 @@ function bindPhaseControls() {
         method: "POST",
         body: JSON.stringify({
           referenceUploadIds: ids,
+          packId: state.selectedPack,
+          imageCount: state.imageCount,
           notes: JSON.stringify({
             ...productFacts(),
             productName: $("#product-name").value,
@@ -1537,11 +1544,18 @@ function bindPhaseControls() {
       clearInterval(timer);
       if (signature !== materialSignature())
         throw new Error("等待分析时，商品资料、补充说明或图片发生了修改。本次返回的是修改前的方案，未采用；请按当前内容重新点击分析。");
-      state.analysis = { ...result, signature, uploadIds: ids };
-      state.imageCount = result.slots.length || 1;
-      $("#image-count").value = String(state.imageCount);
+      const applied = [];
+      const fields = {productName:"#product-name",category:"#category",sellingPoints:"#selling-points",dimensions:"#product-dimensions",packageContents:"#product-package"};
+      for (const suggestion of result.suggestions || []) {
+        const field = fields[suggestion.field] && $(fields[suggestion.field]);
+        if (field && !field.value.trim()) { field.value = suggestion.value; applied.push(suggestion.field); }
+      }
+      if (!$("#product-name").value.trim() && result.productName !== "待确认商品") { $("#product-name").value = result.productName; applied.push("productName"); }
+      if (applied.length && !$("#facts-source").value.trim()) $("#facts-source").value = "图片分析自动识别，来源见分析结果，用户确认后使用";
+      state.analysis = { ...result, signature: materialSignature(), uploadIds: ids };
       updateQuote();
       renderMaterialAnalysis(result);
+      if (applied.length) $("#analysis-result").insertAdjacentHTML("afterbegin", `<p><strong>已自动补全 ${applied.length} 项空白资料，请核对；已有填写内容保持不变。</strong></p>`);
     } catch (error) {
       state.analysis = null;
       output.textContent = `分析未完成：${error.message}`;
