@@ -1485,14 +1485,35 @@ function renderReuseMaterials() {
 function bindPhaseControls() {
   $("#analyze-materials").addEventListener("click", async () => {
     const button = $("#analyze-materials");
+    if (button.dataset.busy === "true") return;
+    const output = $("#analysis-result");
+    const originalLabel = button.textContent;
+    let timer;
+    button.dataset.busy = "true";
     button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    state.analysis = null;
+    output.setAttribute("role", "status");
+    output.setAttribute("aria-live", "polite");
     try {
+      if (!state.reuseReferences.length && !$("#reference-files").files.length)
+        throw new Error("请先在下方上传商品图片，或从任务中心复用历史素材；仅填写补充说明不能分析图片。");
+      button.textContent = "正在准备素材…";
+      output.textContent = "正在上传并准备商品图片，请稍候。";
       const signature = materialSignature();
       const ids = [
         ...state.reuseReferences.map((r) => r.id),
         ...(await uploadReferences($("#reference-files").files)),
       ];
       if (!ids.length) throw new Error("请先上传商品图或复用历史素材");
+      const started = Date.now();
+      const showProgress = () => {
+        const seconds = Math.floor((Date.now() - started) / 1000);
+        button.textContent = `正在分析图片… ${seconds} 秒`;
+        output.textContent = `图片理解模型正在分析素材并规划图位，已等待 ${seconds} 秒。通常需要约 1–3 分钟；此时尚未提交生图，请勿重复点击。`;
+      };
+      showProgress();
+      timer = setInterval(showProgress, 1000);
       const result = await api("/api/material-analysis", {
         method: "POST",
         body: JSON.stringify({
@@ -1507,6 +1528,7 @@ function bindPhaseControls() {
           }),
         }),
       });
+      clearInterval(timer);
       if (signature !== materialSignature())
         throw new Error("分析期间资料已改变，请重新分析");
       state.analysis = { ...result, signature, uploadIds: ids };
@@ -1515,11 +1537,17 @@ function bindPhaseControls() {
       updateQuote();
       $("#analysis-result").innerHTML =
         `<h4>识别资料（逐条核对）</h4><ul>${result.facts.map((f) => `<li>${escapeHtml(f.text)} <small>来源：${f.fromUser ? "用户填写" : f.sources.map((i) => "图片" + (i + 1)).join("、")}</small></li>`).join("")}</ul><h4>拟生成 ${result.slots.length} 张</h4><ol>${result.slots.map((slot) => `<li><strong>${escapeHtml(slot.title)}</strong>：${escapeHtml(slot.direction)}（素材 ${slot.sources.map((n) => n + 1).join("、")}）</li>`).join("")}</ol>${result.questions.length ? `<h4>请补充资料后重新分析</h4><ul>${result.questions.map((q) => `<li>${escapeHtml(q)}</li>`).join("")}</ul>` : '<label><input type="checkbox" id="analysis-confirmed"> 我已核对资料来源及生成方案，确认后才提交生图</label>'}`;
+      output.insertAdjacentHTML("afterbegin", `<p><strong>${result.ready ? "分析完成，请核对以下方案并勾选确认。" : "分析完成，仍需补充以下必要信息。"}</strong></p>`);
     } catch (error) {
       state.analysis = null;
+      output.textContent = `分析未完成：${error.message}`;
       showToast(error.message);
     } finally {
-      button.disabled = !state.data.materialAnalysis?.configured;
+      clearInterval(timer);
+      button.textContent = originalLabel;
+      delete button.dataset.busy;
+      button.removeAttribute("aria-busy");
+      button.disabled = !state.data?.materialAnalysis?.configured;
     }
   });
   $("#project-form").addEventListener("input", (event) => {
