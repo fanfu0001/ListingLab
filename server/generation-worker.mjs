@@ -295,6 +295,7 @@ async function buildRequest(db, row, index) {
   const plan = json(row.generation_plan);
   const planned = plan?.slots[index];
   let prompt = buildSlotPrompt({
+    plannedSlot: planned,
     internalPrompt: row.internal_prompt,
     index: json(row.project_settings)?.redoSlotIndex ?? index,
     slot: json(row.quote).slots[index],

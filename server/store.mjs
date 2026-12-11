@@ -17,6 +17,7 @@ import {
 } from "./uploads.mjs";
 import { clientError } from "./errors.mjs";
 import { generationOptions } from "./generation-options.mjs";
+import { visionConfig } from "./vision-config.mjs";
 
 function jsonValue(value, fallback) {
   if (value === null || value === undefined) return fallback;
@@ -333,7 +334,7 @@ export async function bootstrap(db, user) {
       plan: user.role === "admin" ? "管理员" : "正式用户",
     },
     materialAnalysis: {
-      configured: Boolean(process.env.GRSAI_VISION_MODEL),
+      configured: visionConfig().configured,
       required: process.env.MATERIAL_ANALYSIS_ENABLED === "true",
     },
     generationConfigured:

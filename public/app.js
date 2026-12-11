@@ -1500,6 +1500,7 @@ function bindPhaseControls() {
           notes: JSON.stringify({
             ...productFacts(),
             productName: $("#product-name").value,
+            category: $("#category").value,
             sellingPoints: $("#selling-points").value,
             audience: $("#audience").value,
             notes: $("#analysis-notes").value,
