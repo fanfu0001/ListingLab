@@ -1530,7 +1530,7 @@ function bindPhaseControls() {
       });
       clearInterval(timer);
       if (signature !== materialSignature())
-        throw new Error("分析期间资料已改变，请重新分析");
+        throw new Error("等待分析时，商品资料、补充说明或图片发生了修改。本次返回的是修改前的方案，未采用；请按当前内容重新点击分析。");
       state.analysis = { ...result, signature, uploadIds: ids };
       state.imageCount = result.slots.length || 1;
       $("#image-count").value = String(state.imageCount);
@@ -1552,6 +1552,9 @@ function bindPhaseControls() {
   });
   $("#project-form").addEventListener("input", (event) => {
     if (event.target.id === "analysis-confirmed") return;
+    if (!state.analysis && $("#analysis-result").textContent && $("#analyze-materials").dataset.busy !== "true") {
+      $("#analysis-result").textContent = "资料已更新，请点击“分析上传素材并规划图片”，按当前内容重新分析。";
+    }
     if (state.analysis && state.analysis.signature !== materialSignature()) {
       $("#analysis-result").textContent =
         "资料或素材已改变，请重新分析后确认；也可不使用分析直接生成。";
