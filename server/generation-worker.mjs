@@ -10,6 +10,7 @@ import {
 } from "./providers/grsai.mjs";
 import { resolveUploadPath } from "./uploads.mjs";
 import { createId } from "./db.mjs";
+import { cropExecutionReferences, executionPrompt } from "./execution-plan.mjs";
 import { buildSlotPrompt } from "./prompt.mjs";
 
 export const resultRoot = path.resolve(
@@ -132,7 +133,7 @@ async function processLegacyGeneration(db, row, generate) {
         `正在生成 ${index + 1}/${slots.length}：${slot}`,
         row.id,
       ]);
-      const output = await generate({
+      const output = await generate(materialPlan?.executionVersion === 2 ? await buildRequest(db,row,index) : {
         prompt,
         images: slotImages,
         model: settings.model,
@@ -294,6 +295,12 @@ async function buildRequest(db, row, index) {
   const dimensions = json(row.dimension_plan);
   const plan = json(row.generation_plan);
   const planned = plan?.slots[index];
+  if (planned && plan.executionVersion === 2) {
+    const originals = plan.uploadIds.map(id => images[ids.indexOf(id)]).map(url => url ? Buffer.from(url.split(',')[1],'base64') : null);
+    const references = await cropExecutionReferences(plan, planned, originals);
+    const prompt = executionPrompt({plan,slot:planned,width:settings.width,height:settings.height});
+    return {prompt,images:references.map(r=>r.image),model:settings.model,size:settings.size,quality:settings.quality,executionAudit:{version:2,slot:planned.title,focus:planned.focus,composition:planned.composition,prompt,references:references.map(({image,...ref})=>ref)}};
+  }
   let prompt = buildSlotPrompt({
     plannedSlot: planned,
     internalPrompt: row.internal_prompt,
@@ -387,6 +394,7 @@ export async function processGeneration(
       let request;
       try {
         request = await buildRequest(db, row, i);
+        if (request.executionAudit) await db.query("UPDATE supplier_tasks SET request_summary=$1::jsonb WHERE job_id=$2 AND slot_index=$3", [JSON.stringify(request.executionAudit),row.id,i]);
       } catch (error) {
         await patchTask(db, row.id, i, "failed", { error: error.message });
         continue;
