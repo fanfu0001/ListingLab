@@ -1439,7 +1439,7 @@ function renderMaterialSuggestions(result) {
     if (field.value.trim() === item.value.trim()) continue;
     const box = document.createElement('div');
     box.className = 'field-analysis-suggestion';
-    box.innerHTML = '<strong>图片分析建议</strong><p>'+escapeHtml(item.value)+'</p><small>来源：'+escapeHtml(item.sources?.length ? item.sources.map(n=>'图片 '+(n+1)).join('、') : '本次素材分析')+'</small><div class="hero-actions"><button type="button" class="button button-small" data-append>追加到'+fields[item.field][1]+'</button><button type="button" class="button button-small button-outline" data-dismiss>不添加</button></div>';
+    box.innerHTML = '<div class="suggestion-heading"><strong>识别建议</strong><small>'+escapeHtml(item.sources?.length ? item.sources.map(n=>'图片 '+(n+1)).join('、') : '素材分析')+'</small></div><p>'+escapeHtml(item.value)+'</p><div class="suggestion-actions"><button type="button" data-append aria-label="追加到'+fields[item.field][1]+'">＋ 追加到资料</button><button type="button" data-dismiss>不添加</button></div>';
     field.after(box);
     box.querySelector('[data-append]').addEventListener('click', () => {
       const current = field.value.trim();
@@ -1447,7 +1447,8 @@ function renderMaterialSuggestions(result) {
       if (!$('#facts-source').value.trim()) $('#facts-source').value = '用户选用图片分析建议，来源见分析结果';
       if (state.analysis) state.analysis.signature = materialSignature();
       const confirmed = $('#analysis-confirmed'); if (confirmed) confirmed.checked = false;
-      box.innerHTML = '<span role="status">已追加，请核对；原有内容已保留。</span>';
+      box.classList.add('is-added');
+      box.innerHTML = '<span role="status">✓ 已追加，原有内容已保留</span>';
     });
     box.querySelector('[data-dismiss]').addEventListener('click', () => box.remove());
   }
