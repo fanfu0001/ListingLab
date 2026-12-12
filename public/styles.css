@@ -391,6 +391,10 @@ button { color: inherit; }
 .output-pack-section .section-copy h3 { font-size: 23px; }
 .output-pack-section .section-copy > p:not(.eyebrow) { font-size: 15px; line-height: 1.7; }
 .material-suggestions { margin: 20px 0; padding: 20px; border: 1px solid #e5d8c8; border-radius: 14px; background: #fffcf7; font-size: 15px; line-height: 1.7; }
+.field-analysis-suggestion { margin: 10px 0 16px; padding: 14px 16px; border: 1px solid #eadcc9; border-radius: 12px; background: #fffcf7; font-size: 14px; line-height: 1.65; }
+.field-analysis-suggestion p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.field-analysis-suggestion small { display: block; color: #657187; }
+.field-analysis-suggestion .hero-actions { margin-top: 10px; gap: 8px; flex-wrap: wrap; }
 .material-suggestion { display: flex; align-items: flex-start; gap: 10px; margin: 14px 0; cursor: pointer; }
 .material-suggestion input { margin-top: 6px; }
 .material-suggestion small { display: block; color: var(--muted); font-size: 13px; }

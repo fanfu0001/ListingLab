@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+process.env.DATABASE_DIR = path.join(tmpdir(), `listinglab-analysis-billing-${Date.now()}`);
+process.env.MATERIAL_ANALYSIS_CREDITS = '10';
+const {getDb} = await import('../server/db.mjs');
+const {paidAnalysis,recoverAnalysisCharges} = await import('../server/analysis-billing.mjs');
+
+test('分析收费需确认，重复请求不重扣，失败和重启遗留超时退回，不能花掉生图预留', async () => {
+  const db = await getDb();
+  const user = (await db.query("SELECT * FROM users WHERE role='admin'")).rows[0];
+  const balance = async () => Number((await db.query('SELECT balance FROM wallets WHERE user_id=$1',[user.id])).rows[0].balance);
+  const initial = await balance();
+  let calls = 0;
+  const input = {requestId:'billing-test-success',confirmedCredits:10};
+  const action = async () => { calls++; return {id:'analysis-ok',slots:[]}; };
+  await assert.rejects(paidAnalysis(db,user,{...input,confirmedCredits:1},action),/确认/);
+  const first = await paidAnalysis(db,user,input,action);
+  const second = await paidAnalysis(db,user,input,action);
+  assert.deepEqual(first,second); assert.equal(calls,1); assert.equal(await balance(),initial-10);
+  await assert.rejects(paidAnalysis(db,user,{...input,requestId:'billing-test-failure'},async()=>{throw Error('网络失败');}),/网络失败/);
+  assert.equal(await balance(),initial-10);
+  await db.query('UPDATE wallets SET frozen=balance WHERE user_id=$1',[user.id]);
+  await assert.rejects(paidAnalysis(db,user,{...input,requestId:'billing-test-no-money'},action),/积分不足/);
+  await db.query('UPDATE wallets SET frozen=0,balance=balance-10 WHERE user_id=$1',[user.id]);
+  await db.query("INSERT INTO analysis_requests(id,user_id,credits,status,created_at) VALUES('crashed',$1,10,'running',NOW()-INTERVAL '7 minutes')",[user.id]);
+  await recoverAnalysisCharges(db,user.id); await recoverAnalysisCharges(db,user.id);
+  assert.equal(await balance(),initial-10);
+  const refunds = (await db.query("SELECT * FROM credit_ledger WHERE user_id=$1 AND type='refund'",[user.id])).rows;
+  assert.equal(refunds.length,2);
+  await db.close();
+});

@@ -16,6 +16,7 @@ import {
   validateUserUploads,
 } from "./uploads.mjs";
 import { clientError } from "./errors.mjs";
+import { analysisPrice, recoverAnalysisCharges } from "./analysis-billing.mjs";
 import { generationOptions } from "./generation-options.mjs";
 import { visionConfig } from "./vision-config.mjs";
 
@@ -286,6 +287,7 @@ export async function bootstrap(db, user) {
   );
   for (const row of activeJobs.rows) await refreshJob(db, user.id, row);
 
+  await recoverAnalysisCharges(db, user.id);
   const [walletResult, projectsResult, jobsResult, ledgerResult, countsResult] =
     await Promise.all([
       db.query("SELECT balance, frozen FROM wallets WHERE user_id = $1", [
@@ -334,6 +336,7 @@ export async function bootstrap(db, user) {
       plan: user.role === "admin" ? "管理员" : "正式用户",
     },
     materialAnalysis: {
+      credits: analysisPrice(),
       configured: visionConfig().configured,
       required: process.env.MATERIAL_ANALYSIS_ENABLED === "true",
     },

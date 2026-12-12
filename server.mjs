@@ -14,6 +14,7 @@ import {
   startGenerationWorker,
 } from "./server/generation-worker.mjs";
 import { analyzeMaterials, reuseMaterialAnalysis } from "./server/material-analysis.mjs";
+import { paidAnalysis } from "./server/analysis-billing.mjs";
 import { resultArchive } from "./server/result-archive.mjs";
 import {
   queueOverview,
@@ -254,7 +255,7 @@ export async function buildApp() {
       config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
     },
     async (request) =>
-      analyzeMaterials(db, request.auth.user, request.body || {}),
+      paidAnalysis(db, request.auth.user, request.body || {}, () => analyzeMaterials(db, request.auth.user, request.body || {})),
   );
   app.get("/api/jobs/:id", { preHandler: authenticate }, async (request) => {
     const job = await getJob(db, request.auth.user, request.params.id);
