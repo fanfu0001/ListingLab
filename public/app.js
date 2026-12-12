@@ -1461,12 +1461,11 @@ function renderMaterialAnalysis(result, reused = false) {
   const output = $("#analysis-result");
   output.innerHTML = `
     <div class="analysis-overview"><div><span class="analysis-badge">${result.ready ? "方案已就绪" : "需要确认"}</span><h4>${escapeHtml(result.productName || "商品图片方案")}</h4><p>${reused ? "已恢复历史方案，无需重复分析" : "已根据素材规划"} · ${result.slots.length} 张图片</p></div></div>
-    ${result.requiresReanalysis ? '<p class="analysis-questions">这是旧版历史方案，仅供查看。点击上方分析按钮更新后，才能使用逐图裁切与独立构图执行。</p>' : ""}
     ${result.questions.length ? `<section class="analysis-questions"><strong>请先确认这些信息</strong><ul>${result.questions.map(q=>`<li>${escapeHtml(q)}</li>`).join("")}</ul><p>展开上方“补充说明”填写后，重新分析即可。</p></section>` : ""}
-    <div class="analysis-slot-grid">${result.slots.map((slot,i)=>`<details class="analysis-slot"><summary><span class="analysis-slot-number">${String(i+1).padStart(2,"0")}</span><strong>${escapeHtml(slot.title)}</strong><span class="analysis-slot-expand">查看要求</span></summary>${slot.focus ? `<p><strong>本图主体：</strong>${escapeHtml(slot.focus)}</p><p><strong>布局：</strong>${escapeHtml(slot.composition)}</p><p><strong>实际裁取：</strong>${(slot.regionIds || []).map(id=>escapeHtml(result.regions?.find(r=>r.id===id)?.label || id)).join("、")}</p>` : ""}<p>${escapeHtml(slot.direction)}</p><small>参考素材 ${slot.sources.map(n=>n+1).join("、")}</small></details>`).join("")}</div>
+    <div class="analysis-slot-grid">${result.slots.map((slot,i)=>`<details class="analysis-slot"><summary><span class="analysis-slot-number">${String(i+1).padStart(2,"0")}</span><strong>${escapeHtml(slot.title)}</strong><span class="analysis-slot-expand">查看要求</span></summary><p>${escapeHtml(slot.direction)}</p><small>参考素材 ${slot.sources.map(n=>n+1).join("、")}</small></details>`).join("")}</div>
     <details class="analysis-details"><summary>识别资料与来源 · ${result.facts.length} 项</summary><ul>${result.facts.map(f=>`<li>${escapeHtml(f.text)} <small>来源：${f.fromUser ? "用户填写" : f.sources.map(i=>`图片 ${i+1}`).join("、")}</small></li>`).join("")}</ul></details>
     ${result.warnings?.length ? `<details class="analysis-details"><summary>生成提示 · ${result.warnings.length} 项，不阻止生成</summary><ul>${result.warnings.map(w=>`<li>${escapeHtml(w)}</li>`).join("")}</ul></details>` : ""}
-    ${result.questions.length || result.requiresReanalysis ? "" : '<label class="analysis-confirm"><input type="checkbox" id="analysis-confirmed"><span><strong>确认使用这套方案</strong><small>核对后勾选，再点击页面的提交生成任务。</small></span></label>'}`;
+    ${result.questions.length ? "" : '<label class="analysis-confirm"><input type="checkbox" id="analysis-confirmed"><span><strong>确认使用这套方案</strong><small>核对后勾选，再点击页面的提交生成任务。</small></span></label>'}`;
   renderMaterialSuggestions(result);
 }
 
@@ -1823,10 +1822,9 @@ function renderReadableResults(job) {
   const quality = { low: "基础", medium: "标准", high: "精细" };
   return `<details class="generation-record"><summary>图片尺寸与生成信息</summary>${job.results
     .map(
-      (result, index) =>
+      (result) =>
         `<section class="result-info"><strong>${escapeHtml(result.slot)}</strong>${infoRows(
           [
-            ...(() => { const audit = job.supplierTasks?.find(task => task.slot_index === (result.slotIndex ?? index))?.request_summary; return audit ? [["实际生成主体", audit.focus], ["实际布局", audit.composition], ["实际参考素材", audit.references.map(ref => `${ref.label}（已从原图裁取）`).join("、")]] : []; })(),
             ["交付尺寸", `${result.width} × ${result.height} 像素`],
             [
               "源图尺寸",

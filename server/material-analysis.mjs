@@ -4,7 +4,6 @@ import { createId } from "./db.mjs";
 import { resolveUploadPath, validateUserUploads } from "./uploads.mjs";
 import { clientError } from "./errors.mjs";
 import { PACKS } from "./catalog.mjs";
-import { validateExecution } from "./execution-plan.mjs";
 import { visionConfig } from "./vision-config.mjs";
 
 const types = new Set(["white", "photo", "dimension", "detail", "scene", "packaging", "unknown"]);
@@ -16,7 +15,6 @@ export async function reuseMaterialAnalysis(db, user, job) {
   await validateUserUploads(db, user.id, previous.uploadIds, { required: true });
   const id = createId("ana");
   const plan = structuredClone(previous);
-  if (plan.executionVersion !== 2) { plan.ready = false; plan.requiresReanalysis = true; }
   await db.query("INSERT INTO material_analyses (id,user_id,upload_ids,plan) VALUES ($1,$2,$3::jsonb,$4::jsonb)", [id, user.id, JSON.stringify(previous.uploadIds), JSON.stringify(plan)]);
   return { ...plan, id };
 }
@@ -36,21 +34,19 @@ export function validateMaterialPlan(raw, count, notes = "", options = {}) {
   const questions = (options.targetCount ? (raw.blockingQuestions || []) : raw.questions).map((q) => text(q, 200)).filter(Boolean).slice(0, 6);
   if (raw.sameProduct !== true) questions.unshift("图片是否属于同一商品？请说明或重新上传同一商品的素材。");
   if (!images.some((image) => image.usableAppearance)) questions.unshift("缺少外观清晰的商品照片，请补充白底图或实拍图。");
-  const executionRegions = options.executionVersion === 2 ? validateExecution(raw, count, options.targetCount) : null;
   const plan = [];
   const seen = new Set();
   for (const slot of raw.slots.slice(0, options.targetCount || 7)) {
     if (!slots.has(slot.type) || (!options.targetCount && seen.has(slot.type)) || !indices(slot.sources)) continue;
-    if (slot.type === "dimensions" && !facts.some((f) => f.kind === "dimension")) { if (executionRegions) { slot.type="appearance"; slot.direction += "；不得添加尺寸数字、标尺或绝对大小参照"; } else continue; }
-    if (slot.type === "packaging" && !facts.some((f) => f.kind === "package")) { if(executionRegions) throw clientError("方案错误地规划了无依据包装图，请重新分析"); else continue; }
-    if (slot.type === "scene" && !facts.some((f) => f.kind === "function")) { if(executionRegions) { slot.type="appearance"; slot.direction += "；使用中性摄影背景，不展示安装或使用关系"; } else continue; }
+    if (slot.type === "dimensions" && !facts.some((f) => f.kind === "dimension")) continue;
+    if (slot.type === "packaging" && !facts.some((f) => f.kind === "package")) continue;
+    if (slot.type === "scene" && !facts.some((f) => f.kind === "function")) continue;
     if (!text(slot.title) || !text(slot.direction)) continue;
     seen.add(slot.type);
-    plan.push({ type: slot.type, title: text(slot.title, 60), direction: text(slot.direction, 800), sources: [...new Set(slot.sources)], ...(executionRegions ? {regionIds:slot.regionIds,focus:text(slot.focus,300),composition:text(slot.composition,500),textLines:Array.isArray(slot.textLines) ? slot.textLines.filter(line=>typeof line === "string").slice(0,8).map(line=>text(line,60)) : []} : {}) });
+    plan.push({ type: slot.type, title: text(slot.title, 60), direction: text(slot.direction, 800), sources: [...new Set(slot.sources)] });
   }
   const warnings = (Array.isArray(raw.warnings) ? raw.warnings : []).map(q => text(q, 300)).filter(Boolean);
-  if (executionRegions && plan.length !== options.targetCount) throw clientError("模型图位不完整或类型无效，请重新分析；系统不会替换为通用模板");
-  if (!executionRegions && options.targetCount && images.some(i => i.usableAppearance)) {
+  if (options.targetCount && images.some(i => i.usableAppearance)) {
     const sources = images.filter(i => i.usableAppearance).map(i => i.index);
     const alternatives = [
       ["main", "白底主图", "纯白背景，完整展示已确认的售卖商品，不加文字或额外配件"],
@@ -75,7 +71,7 @@ export function validateMaterialPlan(raw, count, notes = "", options = {}) {
   if (options.packId !== "aplus" && !plan.some((slot) => slot.type === "main")) questions.push("素材不足以规划白底主图，请补充清晰的商品外观图。");
   const allowed = new Set(["productName", "category", "sellingPoints", "dimensions", "packageContents"]);
   const suggestions = (Array.isArray(raw.suggestions) ? raw.suggestions : []).filter(item => allowed.has(item.field) && text(item.value) && indices(item.sources) && (item.field !== "dimensions" || facts.some(f=>f.kind==="dimension")) && (item.field !== "packageContents" || facts.some(f=>f.kind==="package"))).map(item=>({field:item.field,value:text(item.value,800),sources:item.sources}));
-  return { ...(executionRegions ? {executionVersion:2,regions:executionRegions} : {}), productName: text(raw.productName, 80) || "待确认商品", images, facts, slots: plan, questions: [...new Set(questions)], warnings, suggestions, targetCount: options.targetCount, packId: options.packId, ready: questions.length === 0 && plan.length > 0, notes: text(notes, 2000) };
+  return { productName: text(raw.productName, 80) || "待确认商品", images, facts, slots: plan, questions: [...new Set(questions)], warnings, suggestions, targetCount: options.targetCount, packId: options.packId, ready: questions.length === 0 && plan.length > 0, notes: text(notes, 2000) };
 }
 
 export async function analyzeMaterials(db, user, input, request = fetch) {
@@ -89,8 +85,7 @@ export async function analyzeMaterials(db, user, input, request = fetch) {
 交付类型：${PACKS[packId].name}，必须规划${targetCount}张不同构图，不能减少顾客所选张数；主副图第一张必须白底主图，A+采用横向模块布局。允许多个detail或appearance图位，必须标题与方向不同。每图选择合适来源图片下标。尺寸、包装、性能缺失时用可见外观、局部、轮廓或中性展示代替，不阻止整个任务，不编造背面、安装结构、尺寸、材质成分、认证、承重和包装。
 blockingQuestions仅用于商品身份、销售颜色/售卖部件无法确定、混杂不同商品或外观完全不可辨。已有用户说明时不要重复追问。缺少普通资料放warnings，不放blockingQuestions；单色商品无需追问颜色，多色未选定且可能影响售卖时才追问。
 suggestions仅补全图中明确可确认的信息，附来源，不推测材质性能；dimensions和packageContents必须有明确文字或包装证据，sellingPoints只写可见外观。商品名不添加图片编号作为型号。保持用户已填内容，不擅自纠正为别的商品。
-逐图执行要求：先在regions标出每个可用商品/颜色的矩形区域，box为相对整张图片的归一化[x,y,width,height]，范围0到1，包含完整商品，不包含文字；每种颜色单独一个区域。slots每项必须提供regionIds（只选本图用的区域）、focus（具体主体与颜色）、composition（具体布局）。程序会实际裁切，只把本图区域传给生图，不会再传整张图。主图只选一个代表色区域，颜色选择图可选多个区域；端部特写、握持轮廓、单色外观、颜色对照必须不同。textLines为本图允许出现的准确英文文本列表，无需文案就填空数组；只允许颜色名称或可见形态描述，禁止舒适、人体工学、耐用、易安装等性能与体验宣传。不得用通用七图占位、空slots或重复布局。至少覆盖全部用户确认的颜色，但不要求每张都显示全部颜色。区域必须覆盖商品完整轮廓；局部特写先选择完整对应商品区域，再在构图中指明放大部位。无安装依据不规划安装图。
-格式：{"regions":[{"id":"red","imageIndex":0,"box":[0.05,0.15,0.9,0.14],"label":"红色把手","color":"红色"}],"productName":"商品名","sameProduct":true,"images":[{"index":0,"type":"white|photo|dimension|detail|scene|packaging|unknown","usableAppearance":true,"description":"说明"}],"facts":[{"kind":"appearance|dimension|function|package","text":"资料","sources":[0],"fromUser":false}],"suggestions":[{"field":"productName|category|sellingPoints|dimensions|packageContents","value":"建议值","sources":[0]}],"questions":[],"blockingQuestions":[],"warnings":[],"slots":[{"type":"main|appearance|detail|structure|scene|dimensions|packaging","title":"标题","direction":"具体构图要求","sources":[0],"regionIds":["red"],"focus":"单个红色把手","composition":"完整横向单件白底居中","textLines":[]}]}
+格式：{"productName":"商品名","sameProduct":true,"images":[{"index":0,"type":"white|photo|dimension|detail|scene|packaging|unknown","usableAppearance":true,"description":"说明"}],"facts":[{"kind":"appearance|dimension|function|package","text":"资料","sources":[0],"fromUser":false}],"suggestions":[{"field":"productName|category|sellingPoints|dimensions|packageContents","value":"建议值","sources":[0]}],"questions":[],"blockingQuestions":[],"warnings":[],"slots":[{"type":"main|appearance|detail|structure|scene|dimensions|packaging","title":"标题","direction":"具体构图要求","sources":[0]}]}
 图片数：${uploads.length}，用户资料：${JSON.stringify(notes)}` }];
   for (const item of uploads) {
     const buffer = await sharp(await readFile(resolveUploadPath(item.storage_path))).rotate().resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
@@ -106,7 +101,7 @@ suggestions仅补全图中明确可确认的信息，附来源，不推测材质
   let raw;
   try { raw = JSON.parse(typeof answer === "string" ? answer.replace(/^```(?:json)?\s*|\s*```$/g, "").trim() : ""); }
   catch { throw clientError("图片理解模型未返回有效的JSON方案，未创建任务，请重新分析"); }
-  const plan = validateMaterialPlan(raw, uploads.length, notes, { targetCount, packId, executionVersion:2 });
+  const plan = validateMaterialPlan(raw, uploads.length, notes, { targetCount, packId });
   const id = createId("ana");
   await db.query("INSERT INTO material_analyses (id,user_id,upload_ids,plan) VALUES ($1,$2,$3::jsonb,$4::jsonb)", [id, user.id, JSON.stringify(uploads.map((u) => u.id)), JSON.stringify(plan)]);
   return { id, ...plan };

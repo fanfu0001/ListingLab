@@ -153,7 +153,6 @@ export async function migrateDatabase(db) {
       PRIMARY KEY(job_id,slot_index)
     );
     ALTER TABLE supplier_tasks ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ;
-    ALTER TABLE supplier_tasks ADD COLUMN IF NOT EXISTS request_summary JSONB;
     CREATE UNIQUE INDEX IF NOT EXISTS idx_supplier_id ON supplier_tasks(supplier_id) WHERE supplier_id IS NOT NULL;
     CREATE TABLE IF NOT EXISTS quality_samples (
       id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id), user_id TEXT NOT NULL REFERENCES users(id),

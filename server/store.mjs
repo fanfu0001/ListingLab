@@ -688,7 +688,7 @@ export async function getJob(db, user, id) {
   const job = mapJob(await refreshJob(db, user.id, result.rows[0]));
   job.supplierTasks = (
     await db.query(
-      "SELECT slot_index,state,supplier_id,error,attempts,updated_at,request_summary FROM supplier_tasks WHERE job_id=$1 ORDER BY slot_index",
+      "SELECT slot_index,state,supplier_id,error,attempts,updated_at FROM supplier_tasks WHERE job_id=$1 ORDER BY slot_index",
       [id],
     )
   ).rows;

@@ -63,7 +63,7 @@ test("真实任务部分交付按张结算，重复结算不扣费，失败释�
   const uploadId = uploaded.json().uploads[0].id;
   const analysisPlan = { ready: true, productName: "已识别商品", facts: [{ kind: "appearance", text: "白色", sources: [0] }], slots: [{ type: "main", title: "白底主图", direction: "展示外观", sources: [0] }, { type: "detail", title: "局部细节", direction: "展示边缘", sources: [0] }] };
   await db.query("INSERT INTO material_analyses (id,user_id,upload_ids,plan) VALUES ($1,$2,$3::jsonb,$4::jsonb)", ["ana_test", user.id, JSON.stringify([uploadId]), JSON.stringify(analysisPlan)]);
-  const plannedInput = { quickMode: false, imageCount: 2, analysisId: "ana_test", confirmedPlan: true, referenceUploadIds: [uploadId] };
+  const plannedInput = { quickMode: true, analysisId: "ana_test", confirmedPlan: true, referenceUploadIds: [uploadId] };
   await assert.rejects(createProject(db, { id: "other_user" }, plannedInput), /不存在/);
   const plannedJob = await createProject(db, user, plannedInput);
   assert.equal(plannedJob.job.imageCount, 2);
