@@ -1197,7 +1197,31 @@ function startPolling(jobId) {
   }, 1200);
 }
 
+async function loadRechargePacks() {
+  const box=$('#recharge-packs');
+  if(box.dataset.user===state.data.account.id)return;
+  box.dataset.user=state.data.account.id;
+  try {
+    const data=await api('/api/recharge/packs');
+    box.innerHTML=data.packs.map(pack=>`<article class="recharge-pack"><span>充值套餐</span><strong>¥${pack.yuan}<small>元</small></strong><p>${formatNumber(pack.credits)} <span>积分</span></p><button type="button" class="button" data-pack="${pack.id}" ${data.enabled?'':'disabled'}>${data.enabled?'模拟充值 · 立即到账':'当前环境未开放充值'}</button></article>`).join('');
+    box.querySelectorAll('[data-pack]').forEach(button=>button.addEventListener('click',async()=>{
+      if(button.disabled)return;
+      button.disabled=true;
+      button.dataset.requestKey ||= crypto.randomUUID();
+      $('#recharge-status').textContent='正在处理模拟充值…';
+      try {
+        const result=await api('/api/recharge/simulate',{method:'POST',body:JSON.stringify({packId:button.dataset.pack,requestKey:button.dataset.requestKey})});
+        state.data=await api('/api/bootstrap');
+        delete button.dataset.requestKey;
+        renderAll();
+        $('#recharge-status').textContent=`模拟充值成功：¥${result.order.yuan} → ${formatNumber(result.order.credits)}积分，未真实付款。`;
+      } catch(error) { $('#recharge-status').textContent=error.message; }
+      finally {button.disabled=false;}
+    }));
+  } catch(error) { delete box.dataset.user; box.textContent='充值套餐暂时无法加载：'+error.message; }
+}
 function renderCredits() {
+  loadRechargePacks();
   $("#credit-balance").textContent = formatNumber(state.data.account.balance);
   if (!state.data.ledger.length) {
     $("#ledger-list").innerHTML =
@@ -1291,9 +1315,7 @@ async function loadWorkspace(session) {
     state.workspaceControlsBound = true;
     bindProjectControls();
     bindJobList();
-    $("#recharge-button").addEventListener("click", () =>
-      showToast("微信和支付宝支付将在支付接口阶段接入。"),
-    );
+    $("#recharge-button").addEventListener("click", () => $('#recharge-panel').scrollIntoView({behavior:'smooth',block:'center'}));
   }
   const requestedView = readRoute().view;
   const allowedView =

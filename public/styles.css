@@ -700,6 +700,17 @@ button.project-row{width:100%;border-right:0;border-left:0;border-bottom:0;borde
 .readable-info{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px 16px;line-height:1.8}.readable-info dt{color:var(--muted)}.readable-info dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.result-info{padding:14px 0;border-top:1px solid var(--line)}
 
 /* Shared reading sizes: controls and body 16px, supporting text at least 14px. */
+.recharge-panel { margin: 24px 0; }
+.recharge-packs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px; margin-top: 22px; }
+.recharge-pack { padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: #fffdfb; }
+.recharge-pack > span { color: var(--muted); font-size: 14px; }
+.recharge-pack > strong { display: block; margin: 12px 0 4px; font-size: 36px; color: var(--ink); }
+.recharge-pack strong small { margin-left: 6px; color: var(--muted); font-weight: 400; }
+.recharge-pack p { font-size: 24px; font-weight: 750; margin: 8px 0 20px; color: var(--orange-dark); }
+.recharge-pack p span { font-size: 14px; font-weight: 400; }
+.recharge-pack .button { width: 100%; padding: 10px; background: var(--ink); color: white; }
+.recharge-pack .button:disabled { opacity: .5; cursor: wait; }
+@media(max-width:800px) { .recharge-packs { grid-template-columns: 1fr; } }
 small { font-size: 14px; }
 .field input, .field select, .field textarea { font-size: 16px; }
 .button, .suggestion-actions button { font-size: 15px; }

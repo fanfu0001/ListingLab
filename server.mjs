@@ -15,6 +15,7 @@ import {
 } from "./server/generation-worker.mjs";
 import { analyzeMaterials, reuseMaterialAnalysis } from "./server/material-analysis.mjs";
 import { paidAnalysis } from "./server/analysis-billing.mjs";
+import {simulateRecharge,simulatedRechargeEnabled,RECHARGE_PACKS} from './server/recharge.mjs';
 import { assertProductionReady, deploymentReadiness, generationUsage } from "./server/readiness.mjs";
 import { resultArchive } from "./server/result-archive.mjs";
 import {
@@ -212,6 +213,8 @@ export async function buildApp() {
     return { authenticated: true, user, csrfToken: session.csrfToken };
   });
 
+  app.get('/api/recharge/packs',{preHandler:authenticate},async()=>({enabled:simulatedRechargeEnabled(),packs:RECHARGE_PACKS}));
+  app.post('/api/recharge/simulate',{preHandler:[authenticate,csrfGuard],config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async request=>simulateRecharge(db,request.auth.user,request.body||{}));
   app.post(
     "/api/auth/logout",
     { preHandler: [authenticate, csrfGuard] },
