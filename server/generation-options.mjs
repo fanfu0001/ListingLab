@@ -15,10 +15,11 @@ export function generationOptions(input, dimensions, env = process.env) {
   const basic = env.GRSAI_IMAGE_MODEL || "gpt-image-2";
   // The VIP channel documents pixel dimensions and low/medium/high support.
   const needsExtended = width !== 1024 || height !== 1024 || quality !== "low";
-  const model = needsExtended ? (env.GRSAI_HIGH_IMAGE_MODEL || "gpt-image-2-vip") : basic;
+  const provider = env.GENERATION_PROVIDER === "openai" ? "openai" : "grsai";
+  const model = provider === "openai" ? (env.OPENAI_IMAGE_MODEL || "gpt-image-2") : needsExtended ? (env.GRSAI_HIGH_IMAGE_MODEL || "gpt-image-2-vip") : basic;
   const count = Math.max(1, Number(input.imageCount) || 1);
   return {
-    provider: "grsai", model, quality, mode, size: `${width}x${height}`, width, height,
+    provider, model, quality, mode, size: `${width}x${height}`, width, height,
     targetWidth: dimensions.targetWidth, targetHeight: dimensions.targetHeight,
     requiresResize: width !== dimensions.targetWidth || height !== dimensions.targetHeight,
     note: `${model} · ${width}×${height} · ${quality}${width !== dimensions.targetWidth || height !== dimensions.targetHeight ? `，生成后裁切适配 ${dimensions.targetWidth}×${dimensions.targetHeight}` : "，按交付尺寸生成"}`,

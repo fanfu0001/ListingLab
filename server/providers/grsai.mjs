@@ -84,6 +84,7 @@ export async function generateWithGrsAI(
 export function safeProviderError(value) {
   return String(value ?? "供应商请求失败")
     .replaceAll(process.env.GRSAI_API_KEY || "__unset__", "[REDACTED]")
+    .replaceAll(process.env.OPENAI_API_KEY || "__openai_unset__", "[REDACTED]")
     .replace(/Bearer\s+\S+|sk-[A-Za-z0-9_-]+/gi, "[REDACTED]")
     .slice(0, 800);
 }

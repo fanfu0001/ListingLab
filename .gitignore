@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+!.env.production.example
 data/
 node_modules/
 .DS_Store

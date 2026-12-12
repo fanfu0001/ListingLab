@@ -11,6 +11,8 @@ import {
 import { resolveUploadPath } from "./uploads.mjs";
 import { createId } from "./db.mjs";
 import { buildSlotPrompt } from "./prompt.mjs";
+import { openAIClient, openAIOperationId } from "./providers/openai-queue.mjs";
+import { dailyImageLimit, generationUsage } from "./readiness.mjs";
 
 export const resultRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -226,6 +228,7 @@ async function saveResult(db, row, task, buffer) {
     .toFile(target + ".tmp");
   await rename(target + ".tmp", target);
   const result = {
+    provider: row.generation_provider,
     id: `${row.id}-${task.slot_index + 1}`,
     slot: json(row.quote).slots[task.slot_index],
     slotIndex: task.slot_index,
@@ -315,6 +318,8 @@ async function buildRequest(db, row, index) {
     : images;
   if (planned && !selected.length) throw new Error("图位缺少已确认来源素材");
   return {
+    operationId: openAIOperationId(row.id,index),
+    userId: row.user_id,
     prompt,
     images: selected,
     model: settings.model,
@@ -325,9 +330,10 @@ async function buildRequest(db, row, index) {
 export async function processGeneration(
   db,
   row,
-  client = grsaiClient,
+  client = undefined,
   { recovery = false } = {},
 ) {
+  client ||= row.generation_provider === "openai" ? openAIClient : grsaiClient;
   // Retain the injected synchronous adapter for compatibility and isolated legacy tests.
   if (typeof client === "function")
     return processLegacyGeneration(db, row, client);
@@ -377,11 +383,23 @@ export async function processGeneration(
       row.id,
     ]);
     if (task.state === "submitting") {
+      if (row.generation_provider === "openai") {
+        const id = openAIOperationId(row.id,i);
+        try {
+          const recovered = await client.query(id);
+          await patchTask(db,row.id,i,"download_pending",{id,url:recovered.results[0].url,usage:recovered.usage});
+          task.state = "download_pending";
+        } catch {
+          await patchTask(db,row.id,i,"unknown",{id,error:"OpenAI同步请求中断且无本地响应；无法自动查询供应商，不会重发。请核对API用量。"});
+          continue;
+        }
+      } else {
       await patchTask(db, row.id, i, "unknown", {
         error:
           "提交期间服务中断且未保存供应商编号，不能自动重发；请管理员核对供应商后台并补录编号。",
       });
       continue;
+      }
     }
     if (task.state === "pending") {
       let request;
@@ -391,11 +409,21 @@ export async function processGeneration(
         await patchTask(db, row.id, i, "failed", { error: error.message });
         continue;
       }
-      const claim = await db.query(
+      const claim = await db.transaction(async tx => {
+        await tx.query('SELECT id FROM queue_control WHERE id=1 FOR UPDATE');
+        const limit=dailyImageLimit();
+        if(limit && (await generationUsage(tx)).submittedImages>=limit) return {rows:[],quotaExceeded:true};
+        return tx.query(
         "UPDATE supplier_tasks SET state='submitting',submitted_at=COALESCE(submitted_at,NOW()),updated_at=NOW() WHERE job_id=$1 AND slot_index=$2 AND state='pending' RETURNING slot_index",
         [row.id, i],
-      );
+        );
+      });
+      if(claim.quotaExceeded) {
+        await patchTask(db,row.id,i,'failed',{error:'达到本日生图调用上限，未提交供应商；未交付部分不扣积分。'});
+        continue;
+      }
       if (!claim.rows.length) return { waiting: true };
+      if(row.generation_provider==='openai') await db.query('UPDATE supplier_tasks SET supplier_id=$1 WHERE job_id=$2 AND slot_index=$3',[request.operationId,row.id,i]);
       try {
         const accepted = await client.submit(request);
         if (!accepted.id) throw new Error("未收到供应商编号，禁止重发");
@@ -535,14 +563,14 @@ export async function claimGeneration(db, owner) {
     const active = Number(
       (
         await tx.query(
-          `SELECT COUNT(*)::int AS n FROM jobs a WHERE generation_provider='grsai' AND settled=FALSE AND (lease_until>NOW() OR EXISTS(SELECT 1 FROM supplier_tasks t WHERE t.job_id=a.id AND t.state IN ('submitting','running','download_pending')))`,
+          `SELECT COUNT(*)::int AS n FROM jobs a WHERE generation_provider IN ('grsai','openai') AND settled=FALSE AND (lease_until>NOW() OR EXISTS(SELECT 1 FROM supplier_tasks t WHERE t.job_id=a.id AND t.state IN ('submitting','running','download_pending')))`,
           [],
         )
       ).rows[0].n,
     );
     const row = (
       await tx.query(
-        `SELECT * FROM jobs j WHERE generation_provider='grsai' AND settled=FALSE AND status IN ('queued','waiting','generating') AND (lease_until IS NULL OR lease_until<NOW()) AND next_attempt_at<=NOW()
+        `SELECT * FROM jobs j WHERE generation_provider IN ('grsai','openai') AND settled=FALSE AND status IN ('queued','waiting','generating') AND (lease_until IS NULL OR lease_until<NOW()) AND next_attempt_at<=NOW()
         AND NOT EXISTS(SELECT 1 FROM jobs a WHERE a.user_id=j.user_id AND a.lease_until>NOW())
         AND (EXISTS(SELECT 1 FROM supplier_tasks t WHERE t.job_id=j.id AND t.state IN ('submitting','running','download_pending'))
           OR ($1 < $2 AND NOT EXISTS(SELECT 1 FROM jobs a WHERE a.user_id=j.user_id AND a.id<>j.id AND a.settled=FALSE AND (a.lease_until>NOW() OR EXISTS(SELECT 1 FROM supplier_tasks t WHERE t.job_id=a.id AND t.state IN ('submitting','running','download_pending'))))))
@@ -563,7 +591,7 @@ export async function startGenerationWorker(db) {
   // Older synchronous workers could have submitted a request without persisting its id.
   const legacy = (
     await db.query(
-      "SELECT * FROM jobs j WHERE generation_provider='grsai' AND status='generating' AND settled=FALSE AND lease_owner IS NULL AND NOT EXISTS(SELECT 1 FROM supplier_tasks t WHERE t.job_id=j.id)",
+      "SELECT * FROM jobs j WHERE generation_provider IN ('grsai','openai') AND status='generating' AND settled=FALSE AND lease_owner IS NULL AND NOT EXISTS(SELECT 1 FROM supplier_tasks t WHERE t.job_id=j.id)",
     )
   ).rows;
   for (const row of legacy)

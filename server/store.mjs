@@ -128,7 +128,7 @@ function buildQuote(input, modelIds = selectBackendModelIds()) {
     (settings.width * settings.height) / (1024 * 1024),
   );
   const total =
-    process.env.GENERATION_PROVIDER === "grsai"
+    ["grsai", "openai"].includes(process.env.GENERATION_PROVIDER)
       ? Math.ceil(baseQuote.total * qualityFactor * sizeFactor)
       : baseQuote.total;
   return {
@@ -139,7 +139,7 @@ function buildQuote(input, modelIds = selectBackendModelIds()) {
     generationSettings: settings,
     dimensionPlan,
     pricingNote:
-      "网站内测积分报价，按画布及质量估算；不是 GrsAI 账单，实际用量以返回记录为准。",
+      "网站内测积分报价，按画布及质量估算；不是供应商账单，实际用量以返回记录为准。",
   };
 }
 
@@ -341,8 +341,8 @@ export async function bootstrap(db, user) {
       required: process.env.MATERIAL_ANALYSIS_ENABLED === "true",
     },
     generationConfigured:
-      process.env.GENERATION_PROVIDER === "grsai"
-        ? Boolean(process.env.GRSAI_API_KEY)
+      ["grsai", "openai"].includes(process.env.GENERATION_PROVIDER)
+        ? Boolean(process.env.GENERATION_PROVIDER === "openai" ? process.env.OPENAI_API_KEY : process.env.GRSAI_API_KEY)
         : false,
     generationProvider: process.env.GENERATION_PROVIDER || "mock",
     models,
@@ -413,16 +413,18 @@ export async function createProject(db, user, input, options = {}) {
   const existing = await repeated(db);
   if (existing) return existing;
   const provider = process.env.GENERATION_PROVIDER || "mock";
-  if (provider !== "mock" && provider !== "grsai")
+  if (!["mock", "grsai", "openai"].includes(provider))
     throw clientError("生图服务配置无效");
   if (provider === "grsai" && !process.env.GRSAI_API_KEY)
     throw clientError("GrsAI 密钥尚未配置");
+  if (provider === "openai" && !process.env.OPENAI_API_KEY)
+    throw clientError("OpenAI API密钥尚未配置，请由负责人配置独立测试项目");
   const quickMode = Boolean(input.quickMode);
   let analysis;
   if (
     (input.analysisId ||
       (quickMode && process.env.MATERIAL_ANALYSIS_ENABLED === "true")) &&
-    provider === "grsai"
+    ["grsai", "openai"].includes(provider)
   ) {
     if (!input.analysisId || input.confirmedPlan !== true)
       throw clientError("请先分析素材并确认商品资料和套图方案");
@@ -472,7 +474,7 @@ export async function createProject(db, user, input, options = {}) {
     db,
     user.id,
     effectiveInput.referenceUploadIds,
-    { required: quickMode },
+    { required: quickMode || provider === "openai" },
   );
   const referenceUploadIds = uploadRows.map((row) => row.id);
   const modelIds = selectBackendModelIds();
@@ -482,7 +484,7 @@ export async function createProject(db, user, input, options = {}) {
   if (options.redoSlot) projectQuote.slots = [options.redoSlot];
   const dimensionPlan = projectQuote.dimensionPlan;
   const canvas =
-    provider === "grsai"
+    ["grsai", "openai"].includes(provider)
       ? projectQuote.generationSettings
       : { width: dimensionPlan.apiWidth, height: dimensionPlan.apiHeight };
   const sizeRequirement = `最终交付 ${dimensionPlan.targetWidth}×${dimensionPlan.targetHeight} 像素；生成画布 ${canvas.width}×${canvas.height} 像素；所有主体、文字和卖点必须放在安全区域内，方便最终裁剪和缩放。`;
@@ -552,7 +554,7 @@ export async function createProject(db, user, input, options = {}) {
     );
     const duplicate = await repeated(tx);
     if (duplicate) return duplicate;
-    if (provider === "grsai") {
+    if (["grsai", "openai"].includes(provider)) {
       if (control.paused)
         throw clientError("管理员已暂停新任务，请稍后再提交", 503);
       const pending = Number(
@@ -641,7 +643,7 @@ export async function createProject(db, user, input, options = {}) {
         jobId,
       ],
     );
-    if (provider === "grsai")
+    if (["grsai", "openai"].includes(provider))
       await tx.query(
         "UPDATE jobs SET generation_settings=$1::jsonb WHERE id=$2",
         [JSON.stringify(projectQuote.generationSettings), jobId],

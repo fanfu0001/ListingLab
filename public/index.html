@@ -497,6 +497,7 @@
           <section class="view" id="view-admin" data-page-title="运营后台" data-page-eyebrow="ADMIN CONSOLE">
             <div class="admin-strip"><span>内测运营</span><p>这里会处理真实任务；找回只查询和下载，不重新生成，不追加网站积分。</p></div>
             <section class="panel task-operations"><h3>队列与异常处理</h3><form id="queue-settings"><label><input type="checkbox" id="queue-paused"> 暂停接收新任务（已接收任务继续处理）</label><label>全站并发 <input id="queue-concurrency" type="number" min="1" max="4" value="1"></label><label>单账号未结束任务上限 <input id="queue-user-limit" type="number" min="1" max="20" value="3"></label><button class="button button-small" type="submit">保存队列配置</button><button class="button button-small" id="refresh-operations" type="button">刷新任务</button></form><p id="queue-status"></p><div id="operations-jobs"></div></section>
+            <section class="panel task-operations"><h3>上线准备与用量提醒</h3><p>配置检查不代表备案、区域合规或供应商预算已经完成。实际API金额以供应商账单为准。</p><div id="deployment-readiness">点击“刷新任务”检查当前配置与用量。</div></section>
             <section class="panel task-operations"><h3>质量验收样本库</h3><button type="button" id="load-quality-samples" class="button button-small">刷新样本</button><div id="quality-samples"></div></section>
             <div class="admin-metrics" id="admin-metrics"></div>
             <section class="panel">
@@ -514,6 +515,6 @@
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="/app.js?v=44"></script>
+    <script type="module" src="/app.js?v=45"></script>
   </body>
 </html>

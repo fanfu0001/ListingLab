@@ -15,6 +15,7 @@ import {
 } from "./server/generation-worker.mjs";
 import { analyzeMaterials, reuseMaterialAnalysis } from "./server/material-analysis.mjs";
 import { paidAnalysis } from "./server/analysis-billing.mjs";
+import { assertProductionReady, deploymentReadiness, generationUsage } from "./server/readiness.mjs";
 import { resultArchive } from "./server/result-archive.mjs";
 import {
   queueOverview,
@@ -120,11 +121,12 @@ function httpError(statusCode, message) {
 }
 
 export async function buildApp() {
+  assertProductionReady();
   const db = await getDb();
   const app = Fastify({
     logger: process.env.NODE_ENV === "production",
     bodyLimit: 1_000_000,
-    trustProxy: process.env.NODE_ENV === "production",
+    trustProxy: process.env.NODE_ENV === "production" ? ['127.0.0.1','::1'] : false,
   });
 
   await app.register(cookie);
@@ -273,6 +275,7 @@ export async function buildApp() {
   app.get("/api/admin/tasks", { preHandler: requireAdmin }, async () =>
     queueOverview(db),
   );
+  app.get('/api/admin/readiness',{preHandler:requireAdmin},async()=>({...deploymentReadiness(),usage:await generationUsage(db)}));
   app.post(
     "/api/admin/queue",
     { preHandler: [requireAdmin, csrfGuard] },
@@ -368,7 +371,7 @@ export async function buildApp() {
       if (
         !Number.isInteger(index) ||
         !job.results.some((r, i) => (r.slotIndex ?? i) + 1 === index) ||
-        job.generationProvider !== "grsai"
+        !["grsai", "openai"].includes(job.generationProvider)
       )
         throw httpError(404, "样本图片不存在");
       return reply
@@ -482,7 +485,7 @@ export async function buildApp() {
         !Number.isInteger(index) ||
         index < 1 ||
         !job.results.some((r, i) => (r.slotIndex ?? i) + 1 === index) ||
-        job.generationProvider !== "grsai"
+        !["grsai", "openai"].includes(job.generationProvider)
       )
         throw httpError(404, "图片不存在");
       const buffer = await readFile(

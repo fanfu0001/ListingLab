@@ -454,10 +454,10 @@ function getPack(id = state.selectedPack) {
 function modelStatus(model) {
   if (
     model.id === "gpt-image-2" &&
-    state.data?.generationProvider === "grsai" &&
+    ["grsai", "openai"].includes(state.data?.generationProvider) &&
     state.data.generationConfigured
   )
-    return { label: "GrsAI 已接入", className: "online" };
+    return { label: state.data.generationProvider === 'openai' ? 'OpenAI 已接入' : 'GrsAI 已接入', className: "online" };
   if (model.status === "online")
     return { label: "接口在线", className: "online" };
   if (model.status === "demo")
@@ -527,7 +527,7 @@ function renderStats() {
     [
       "已交付图片",
       state.data.stats.completedImages,
-      state.data.generationProvider === "grsai" ? "已完成任务" : "演示结果",
+      ["grsai", "openai"].includes(state.data.generationProvider) ? "已完成任务" : "演示结果",
     ],
     ["生成成功率", state.data.stats.successRate, "按已结束任务计算"],
     ["预计节省时间", `${state.data.stats.savedHours}h`, "按人工设计估算"],
@@ -807,11 +807,11 @@ async function updateQuote() {
     $("#quote-size").textContent =
       `${plan.targetWidth}×${plan.targetHeight} px`;
     $("#dimension-status-badge").textContent =
-      state.data.generationProvider === "grsai"
+      ["grsai", "openai"].includes(state.data.generationProvider)
         ? "实际请求画布"
         : plan.modeLabel;
     $("#dimension-status-copy").textContent =
-      state.data.generationProvider === "grsai"
+      ["grsai", "openai"].includes(state.data.generationProvider)
         ? state.quote.generationSettings.note
         : plan.note;
     $("#quote-generation").textContent =
@@ -920,8 +920,8 @@ async function submitQuickProject(event) {
     });
     await finishCreatedTask(
       created,
-      created.job.generationProvider === "grsai"
-        ? "真实生图任务已排队，将逐张生成七张图片并消耗 GrsAI 余额。"
+      ["grsai", "openai"].includes(created.job.generationProvider)
+        ? "真实生图任务已排队，将逐张生成七张图片并消耗后台供应商余额。"
         : "演示任务已创建。",
     );
   } catch (error) {
@@ -985,8 +985,8 @@ async function submitProject(event) {
     const created = await createOnce("/api/projects", payload);
     await finishCreatedTask(
       created,
-      created.job.generationProvider === "grsai"
-        ? "真实生图任务已排队，将消耗 GrsAI 余额。"
+      ["grsai", "openai"].includes(created.job.generationProvider)
+        ? "真实生图任务已排队，将消耗后台供应商余额。"
         : "演示任务已创建。",
     );
   } catch (error) {
@@ -1079,26 +1079,26 @@ function renderJobDetail(job) {
   const pack = getPack(job.packId);
   const dimensions = job.dimensionPlan || job.quote?.dimensionPlan;
   const dimensionLabel = dimensions
-    ? `${dimensions.targetWidth}×${dimensions.targetHeight} px · ${job.generationProvider === "grsai" ? (job.generationSettings ? job.generationSettings.size : "旧版1024画布适配") : dimensions.modeLabel}`
+    ? `${dimensions.targetWidth}×${dimensions.targetHeight} px · ${["grsai", "openai"].includes(job.generationProvider) ? (job.generationSettings ? job.generationSettings.size : "旧版1024画布适配") : dimensions.modeLabel}`
     : "系统默认";
   const downloadSize = dimensions
     ? `-${dimensions.targetWidth}x${dimensions.targetHeight}`
     : "";
   const results = job.results?.length
     ? `
-    <div class="panel-heading"><div><p class="eyebrow">DELIVERABLES</p><h3>生成结果 · ${job.results.length}/${job.imageCount}</h3></div>${job.generationProvider === "grsai" && ["completed", "failed"].includes(job.status) ? `<a class="button button-small" href="/api/jobs/${encodeURIComponent(job.id)}/archive" download>整套 ZIP 下载</a>` : ""}</div>
+    <div class="panel-heading"><div><p class="eyebrow">DELIVERABLES</p><h3>生成结果 · ${job.results.length}/${job.imageCount}</h3></div>${["grsai", "openai"].includes(job.generationProvider) && ["completed", "failed"].includes(job.status) ? `<a class="button button-small" href="/api/jobs/${encodeURIComponent(job.id)}/archive" download>整套 ZIP 下载</a>` : ""}</div>
     <div class="results-grid">${job.results
       .map(
         (result, index) => `
       <article class="result-card">
         <img class="generated-preview-image" data-image-preview tabindex="0" role="button" aria-label="放大预览：${escapeHtml(result.slot)}" src="${result.url}" alt="${escapeHtml(result.slot)}" />
-        <a href="${result.url}" download="${escapeHtml(job.productName)}-${escapeHtml(result.slot)}${downloadSize}.${job.generationProvider === "grsai" ? "png" : "svg"}" title="下载图片">↓</a>
+        <a href="${result.url}" download="${escapeHtml(job.productName)}-${escapeHtml(result.slot)}${downloadSize}.${["grsai", "openai"].includes(job.generationProvider) ? "png" : "svg"}" title="下载图片">↓</a>
         <footer><strong>${escapeHtml(result.slot)}</strong></footer>
       </article>`,
       )
       .join("")}</div>`
     : `
-    <div class="empty-state" style="min-height:320px"><span>✦</span><h3>${escapeHtml(job.statusLabel || statusCopy[job.status])}</h3><p>${job.generationProvider === "grsai" ? "真实图片逐张生成，每张可能需要数分钟，页面会自动更新。" : "演示任务约 8 秒完成。"}</p></div>`;
+    <div class="empty-state" style="min-height:320px"><span>✦</span><h3>${escapeHtml(job.statusLabel || statusCopy[job.status])}</h3><p>${["grsai", "openai"].includes(job.generationProvider) ? "真实图片逐张生成，每张可能需要数分钟，页面会自动更新。" : "演示任务约 8 秒完成。"}</p></div>`;
 
   $("#job-detail").innerHTML = `
     <div class="panel-heading"><div><p class="eyebrow">${escapeHtml(job.id)}</p><h3>${escapeHtml(job.productName)}</h3></div><span class="muted">${escapeHtml(pack?.name || job.packId)}</span></div>
@@ -1107,14 +1107,14 @@ function renderJobDetail(job) {
       <div class="progress-bar"><i style="width:${job.progress}%"></i></div>
       <p class="muted">${job.settled ? (job.chargedCredits !== undefined ? `已交付 ${job.results.length} 张 · 实际扣除 ${formatNumber(job.chargedCredits)} 积分 · 本任务预留已解除` : "任务已结算，实际扣分请查看积分流水") : `预计 ${job.quote.imageCount} 张 · 预留 ${formatNumber(job.quote.total)} 积分，按成功张数结算`}</p>
       <p class="muted">最终尺寸：${escapeHtml(dimensionLabel)}</p>
-      ${job.generationProvider === "grsai" ? `<p class="muted">${escapeHtml(job.generationSettings?.note || "旧版任务：1024×1024、low 生成后适配")}</p><p class="muted">${escapeHtml(job.generationSettings?.waitEstimate || "")}</p>` : dimensions?.note ? `<p class="muted">${escapeHtml(dimensions.note)}</p>` : ""}
+      ${["grsai", "openai"].includes(job.generationProvider) ? `<p class="muted">${escapeHtml(job.generationSettings?.note || "旧版任务：1024×1024、low 生成后适配")}</p><p class="muted">${escapeHtml(job.generationSettings?.waitEstimate || "")}</p>` : dimensions?.note ? `<p class="muted">${escapeHtml(dimensions.note)}</p>` : ""}
     </div>
     ${job.results?.some((result) => result.sizeMatched === false) ? `<p class="generation-size-warning">服务商返回像素与请求画布不同，系统已适配交付尺寸。请展开生成记录核对实际像素，并检查构图和清晰度。</p>` : ""}
     ${job.errorMessage ? `<p class="muted">${escapeHtml(job.errorMessage)}</p>` : ""}
     <section id="image-comparison"></section>
     <div class="task-actions"><button type="button" id="reuse-project" class="button button-small">复用资料与素材</button>${!job.settled ? '<button type="button" id="cancel-task" class="button button-small">取消未提交的排队任务</button>' : ""}</div>
     ${renderReadableProject(job)}
-    ${job.settled && job.generationProvider === "grsai" ? `<div class="redo-controls"><label>重做图位 <select id="redo-slot">${job.quote.slots.map((slot, i) => `<option value="${i}">${i + 1}. ${escapeHtml(slot)}</option>`).join("")}</select></label><button type="button" id="redo-image" class="button button-small">查看单张费用并重做</button><p class="muted">仅为所选图位新建任务并单独收费；原任务费用不退回，原图片全部保留。</p></div>` : ""}
+    ${job.settled && ["grsai", "openai"].includes(job.generationProvider) ? `<div class="redo-controls"><label>重做图位 <select id="redo-slot">${job.quote.slots.map((slot, i) => `<option value="${i}">${i + 1}. ${escapeHtml(slot)}</option>`).join("")}</select></label><button type="button" id="redo-image" class="button button-small">查看单张费用并重做</button><p class="muted">仅为所选图位新建任务并单独收费；原任务费用不退回，原图片全部保留。</p></div>` : ""}
     ${results}
     ${renderReadableResults(job)}
     `;
@@ -1724,6 +1724,8 @@ function bindTaskActions(job) {
 async function refreshOperations() {
   try {
     renderOperations(await api("/api/admin/tasks"));
+    const readiness = await api('/api/admin/readiness');
+    $('#deployment-readiness').innerHTML = `<p><strong>${readiness.usage.warning ? '接近或达到每日调用上限' : '今日生图调用'}</strong>：${readiness.usage.submittedImages} / ${readiness.usage.limit ?? '未设置'} 张（上海时区；含状态不明的提交）</p><ul>${readiness.checks.map(c=>`<li>${c.ok ? '✓' : '待配置'} · ${escapeHtml(c.label)}</li>`).join('')}</ul><details><summary>负责人外部待办</summary><ul>${readiness.externalChecks.map(c=>`<li>${escapeHtml(c)}</li>`).join('')}</ul></details>`;
   } catch (e) {
     showToast(e.message);
   }

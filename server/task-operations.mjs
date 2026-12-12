@@ -8,7 +8,7 @@ export async function queueOverview(db) {
     .rows[0];
   const jobs = (
     await db.query(
-      `SELECT id,user_id,product_name,status,status_label,error_message,settled,progress,lease_until,created_at FROM jobs WHERE generation_provider='grsai' ORDER BY created_at DESC LIMIT 60`,
+      `SELECT id,user_id,product_name,status,status_label,error_message,settled,progress,lease_until,created_at FROM jobs WHERE generation_provider IN ('grsai','openai') ORDER BY created_at DESC LIMIT 60`,
     )
   ).rows;
   const tasks = (
@@ -102,7 +102,7 @@ export async function handleTask(db, actor, id, input, client = undefined) {
     const row = (
       await tx.query("SELECT * FROM jobs WHERE id=$1 FOR UPDATE", [id])
     ).rows[0];
-    if (!row || row.generation_provider !== "grsai")
+    if (!row || !["grsai", "openai"].includes(row.generation_provider))
       throw clientError("真实任务不存在", 404);
     if (row.lease_until && new Date(row.lease_until) > new Date())
       throw clientError("工作进程正在处理，请稍后刷新", 409);
@@ -232,7 +232,7 @@ export async function redoTask(db, user, id, input, create = false) {
   const estimate = quote(payload);
   estimate.slots = [source.quote.slots[index]];
   if (!create) return estimate;
-  if (source.generationProvider !== "grsai")
+  if (!["grsai", "openai"].includes(source.generationProvider))
     throw clientError("演示任务不提供付费重做，请复用设置新建任务");
   return createProject(db, user, payload, {
     parentJobId: id,
