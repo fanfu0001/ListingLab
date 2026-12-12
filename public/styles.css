@@ -394,6 +394,28 @@ button { color: inherit; }
 .material-suggestion { display: flex; align-items: flex-start; gap: 10px; margin: 14px 0; cursor: pointer; }
 .material-suggestion input { margin-top: 6px; }
 .material-suggestion small { display: block; color: var(--muted); font-size: 13px; }
+.analysis-notes-panel { margin: 14px 0; }
+.analysis-notes-panel summary,.analysis-details summary,.material-suggestions summary { cursor: pointer; font-size: 14px; font-weight: 650; }
+.analysis-notes-panel .field { margin-top: 12px; }
+.analysis-overview { display: flex; align-items: center; margin: 22px 0 14px; }
+.analysis-overview h4 { font-size: 20px; margin: 8px 0 4px; }
+.analysis-overview p { margin: 0; color: var(--muted); font-size: 14px; }
+.analysis-badge { display: inline-block; padding: 3px 10px; border-radius: 20px; background: #e7f5ee; color: #087b61; font-size: 13px; }
+.analysis-slot-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.analysis-slot { padding: 14px; background: white; border: 1px solid var(--line); border-radius: 12px; }
+.analysis-slot summary { cursor: pointer; display: flex; align-items: center; gap: 10px; list-style: none; font-size: 15px; }
+.analysis-slot summary::-webkit-details-marker { display: none; }
+.analysis-slot-number { color: var(--orange); font-weight: 800; }
+.analysis-slot-expand { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.analysis-slot[open] .analysis-slot-expand { color: var(--orange); }
+.analysis-slot p { font-size: 14px; line-height: 1.8; margin: 14px 0 6px; }
+.analysis-slot small { color: var(--muted); }
+.analysis-details { padding: 13px 0; border-bottom: 1px solid var(--line); }
+.analysis-confirm { display: flex; gap: 12px; align-items: flex-start; padding: 18px; margin-top: 18px; border: 1px solid #cdded5; border-radius: 12px; background: #f1f8f4; cursor: pointer; font-size: 16px; }
+.analysis-confirm input { margin-top: 6px; width: 18px; height: 18px; }
+.analysis-confirm small { display: block; color: var(--muted); font-size: 13px; }
+.analysis-questions { background: #fff3e6; padding: 16px; border-radius: 12px; margin-bottom: 14px; }
+@media(max-width:650px) { .analysis-slot-grid { grid-template-columns: 1fr; } }
 .image-count-box { margin-top: 18px; padding: 18px; border-radius: 16px; background: #f8f8f7; border: 1px solid var(--line); }
 .image-count-box .field { max-width: 280px; margin: 0; }
 .model-select-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }

@@ -1434,9 +1434,9 @@ function renderMaterialSuggestions(result) {
     seen.add(item.field); return true;
   });
   if (!suggestions.length) return;
-  const box = document.createElement("section");
+  const box = document.createElement("details");
   box.className = "material-suggestions";
-  box.innerHTML = `<h4>是否将识别建议添加到商品资料？</h4><p>勾选需要的内容后添加，也可以暂不添加。已有填写内容不会被覆盖。</p>${suggestions.map((item,i)=>`<label class="material-suggestion"><input type="checkbox" data-suggestion-index="${i}"><span><strong>${escapeHtml(fields[item.field][1])}</strong>：${escapeHtml(item.value)}<small>来源：${item.sources?.length ? item.sources.map(n=>`图片 ${n+1}`).join("、") : "本次素材分析"}</small></span></label>`).join("")}<div class="hero-actions"><button type="button" class="button button-small" data-add-suggestions>添加所选资料</button><button type="button" class="button button-small button-outline" data-skip-suggestions>暂不添加</button></div><p role="status" data-suggestion-status></p>`;
+  box.innerHTML = `<summary>可选：添加识别建议 · ${suggestions.length} 项</summary><p>勾选需要的内容后添加，也可以暂不添加。已有填写内容不会被覆盖。</p>${suggestions.map((item,i)=>`<label class="material-suggestion"><input type="checkbox" data-suggestion-index="${i}"><span><strong>${escapeHtml(fields[item.field][1])}</strong>：${escapeHtml(item.value)}<small>来源：${item.sources?.length ? item.sources.map(n=>`图片 ${n+1}`).join("、") : "本次素材分析"}</small></span></label>`).join("")}<div class="hero-actions"><button type="button" class="button button-small" data-add-suggestions>添加所选资料</button><button type="button" class="button button-small button-outline" data-skip-suggestions>暂不添加</button></div><p role="status" data-suggestion-status></p>`;
   output.prepend(box);
   box.querySelector("[data-add-suggestions]").addEventListener("click", () => {
     const selected = [...box.querySelectorAll("[data-suggestion-index]:checked")];
@@ -1454,17 +1454,21 @@ function renderMaterialSuggestions(result) {
     box.querySelector("[data-suggestion-status]").textContent = `已添加 ${added} 项资料；已有内容保持不变，请核对方案后确认。`;
   });
   box.querySelector("[data-skip-suggestions]").addEventListener("click", () => {
-    box.innerHTML = '<p>本次暂不添加识别建议，商品资料保持不变，可继续核对并确认生成方案。</p>';
+    box.open = false; box.innerHTML = '<summary>已选择暂不添加，商品资料保持不变</summary>';
   });
 }
 function renderMaterialAnalysis(result, reused = false) {
   const output = $("#analysis-result");
-      $("#analysis-result").innerHTML =
-        `<h4>识别资料（逐条核对）</h4><ul>${result.facts.map((f) => `<li>${escapeHtml(f.text)} <small>来源：${f.fromUser ? "用户填写" : f.sources.map((i) => "图片" + (i + 1)).join("、")}</small></li>`).join("")}</ul><h4>拟生成 ${result.slots.length} 张</h4><ol>${result.slots.map((slot) => `<li><strong>${escapeHtml(slot.title)}</strong>：${escapeHtml(slot.direction)}（素材 ${slot.sources.map((n) => n + 1).join("、")}）</li>`).join("")}</ol>${result.questions.length ? `<h4>请补充资料后重新分析</h4><ul>${result.questions.map((q) => `<li>${escapeHtml(q)}</li>`).join("")}</ul>` : '<label><input type="checkbox" id="analysis-confirmed"> 我已核对资料来源及生成方案，确认后才提交生图</label>'}`;
-  if (result.warnings?.length) output.insertAdjacentHTML("beforeend", `<h4>生成提示（不阻止提交）</h4><ul>${result.warnings.map(w=>`<li>${escapeHtml(w)}</li>`).join("")}</ul>`);
-  output.insertAdjacentHTML("afterbegin", `<p><strong>${reused ? "已复用历史分析结果，请重新核对并确认；本次未调用模型、不产生分析费用。" : result.ready ? "分析完成，请核对以下方案并勾选确认。" : "分析完成，仍需确认商品或售卖款式信息。"}</strong></p>`);
+  output.innerHTML = `
+    <div class="analysis-overview"><div><span class="analysis-badge">${result.ready ? "方案已就绪" : "需要确认"}</span><h4>${escapeHtml(result.productName || "商品图片方案")}</h4><p>${reused ? "已恢复历史方案，无需重复分析" : "已根据素材规划"} · ${result.slots.length} 张图片</p></div></div>
+    ${result.questions.length ? `<section class="analysis-questions"><strong>请先确认这些信息</strong><ul>${result.questions.map(q=>`<li>${escapeHtml(q)}</li>`).join("")}</ul><p>展开上方“补充说明”填写后，重新分析即可。</p></section>` : ""}
+    <div class="analysis-slot-grid">${result.slots.map((slot,i)=>`<details class="analysis-slot"><summary><span class="analysis-slot-number">${String(i+1).padStart(2,"0")}</span><strong>${escapeHtml(slot.title)}</strong><span class="analysis-slot-expand">查看要求</span></summary><p>${escapeHtml(slot.direction)}</p><small>参考素材 ${slot.sources.map(n=>n+1).join("、")}</small></details>`).join("")}</div>
+    <details class="analysis-details"><summary>识别资料与来源 · ${result.facts.length} 项</summary><ul>${result.facts.map(f=>`<li>${escapeHtml(f.text)} <small>来源：${f.fromUser ? "用户填写" : f.sources.map(i=>`图片 ${i+1}`).join("、")}</small></li>`).join("")}</ul></details>
+    ${result.warnings?.length ? `<details class="analysis-details"><summary>生成提示 · ${result.warnings.length} 项，不阻止生成</summary><ul>${result.warnings.map(w=>`<li>${escapeHtml(w)}</li>`).join("")}</ul></details>` : ""}
+    ${result.questions.length ? "" : '<label class="analysis-confirm"><input type="checkbox" id="analysis-confirmed"><span><strong>确认使用这套方案</strong><small>核对后勾选，再点击页面的提交生成任务。</small></span></label>'}`;
   renderMaterialSuggestions(result);
 }
+
 function bindPhaseControls() {
   $("#analyze-materials").addEventListener("click", async () => {
     const button = $("#analyze-materials");
