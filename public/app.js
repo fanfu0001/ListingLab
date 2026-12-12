@@ -1109,7 +1109,7 @@ function renderJobDetail(job) {
       <p class="muted">最终尺寸：${escapeHtml(dimensionLabel)}</p>
       ${job.generationProvider === "grsai" ? `<p class="muted">${escapeHtml(job.generationSettings?.note || "旧版任务：1024×1024、low 生成后适配")}</p><p class="muted">${escapeHtml(job.generationSettings?.waitEstimate || "")}</p>` : dimensions?.note ? `<p class="muted">${escapeHtml(dimensions.note)}</p>` : ""}
     </div>
-    ${job.results?.some((result) => result.sizeMatched === false) ? `<p class="generation-size-warning">服务商返回像素与请求画布不同，系统已适配交付尺寸。请展开生成记录核对实际像素，并检查构图和清晰度；当前不能标记为完整验收通过。</p>` : ""}
+    ${job.results?.some((result) => result.sizeMatched === false) ? `<p class="generation-size-warning">服务商返回像素与请求画布不同，系统已适配交付尺寸。请展开生成记录核对实际像素，并检查构图和清晰度。</p>` : ""}
     ${job.errorMessage ? `<p class="muted">${escapeHtml(job.errorMessage)}</p>` : ""}
     <section id="image-comparison"></section>
     <div class="task-actions"><button type="button" id="reuse-project" class="button button-small">复用资料与素材</button>${!job.settled ? '<button type="button" id="cancel-task" class="button button-small">取消未提交的排队任务</button>' : ""}</div>
@@ -1117,71 +1117,8 @@ function renderJobDetail(job) {
     ${job.settled && job.generationProvider === "grsai" ? `<div class="redo-controls"><label>重做图位 <select id="redo-slot">${job.quote.slots.map((slot, i) => `<option value="${i}">${i + 1}. ${escapeHtml(slot)}</option>`).join("")}</select></label><button type="button" id="redo-image" class="button button-small">查看单张费用并重做</button><p class="muted">仅为所选图位新建任务并单独收费；原任务费用不退回，原图片全部保留。</p></div>` : ""}
     ${results}
     ${renderReadableResults(job)}
-    ${
-      job.generationProvider === "grsai" &&
-      ["completed", "failed"].includes(job.status) &&
-      job.results.length
-        ? `<form id="acceptance-form" class="acceptance-form"><h3>结果验收</h3><p>请对照原图及实际下载文件检查，勾选表示通过；未通过项保持不勾选并填写说明。</p>${[
-            ["appearance", "商品轮廓、孔位与配件一致"],
-            ["text", "文字和参数准确，无虚构卖点"],
-            ["style", "图位分工明确，整套视觉一致"],
-            ["download", "已下载并确认文件格式及像素"],
-          ]
-            .map(
-              ([key, label]) =>
-                `<label><input type="checkbox" name="${key}" ${job.acceptance?.[key] ? "checked" : ""}> ${label}</label>`,
-            )
-            .join(
-              "",
-            )}<textarea name="notes" maxlength="2000" rows="3" placeholder="记录变形、文字错误或需要调整的图位">${escapeHtml(job.acceptance?.notes || "")}</textarea><button class="button button-small" type="submit">保存验收记录</button><span id="acceptance-status">${job.acceptance ? (job.acceptance.state === "passed" ? "已记录：人工验收通过" : "已记录：待改进") : "尚未人工验收"}</span></form>`
-        : ""
-    }`;
+    `;
   bindTaskActions(job);
-  $("#acceptance-form")?.insertAdjacentHTML(
-    "beforeend",
-    '<div class="quality-sample-controls"><label>样本品类 <input id="quality-category" placeholder="例如：家具五金" /></label><button type="button" id="save-quality-sample" class="button button-small">将本次验收收录为质量样本</button></div>',
-  );
-  $("#save-quality-sample")?.addEventListener("click", async () => {
-    try {
-      await api(`/api/jobs/${job.id}/quality-sample`, {
-        method: "POST",
-        body: JSON.stringify({
-          category: $("#quality-category").value,
-          notes: $("#acceptance-form").elements.notes.value,
-        }),
-      });
-      showToast("已收录，管理员可在质量样本库查看");
-    } catch (e) {
-      showToast(e.message);
-    }
-  });
-  $("#acceptance-form")?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const button = form.querySelector("button");
-    button.disabled = true;
-    try {
-      const payload = Object.fromEntries(
-        ["appearance", "text", "style", "download"].map((key) => [
-          key,
-          form.elements[key].checked,
-        ]),
-      );
-      payload.notes = form.elements.notes.value;
-      job.acceptance = await api(
-        `/api/jobs/${encodeURIComponent(job.id)}/acceptance`,
-        { method: "POST", body: JSON.stringify(payload) },
-      );
-      $("#acceptance-status").textContent =
-        job.acceptance.state === "passed"
-          ? "已记录：人工验收通过"
-          : "已记录：待改进";
-    } catch (error) {
-      showToast(error.message);
-    } finally {
-      button.disabled = false;
-    }
-  });
   const references = job.referenceUploadIds || [];
   if (references.length) {
     const selected = comparisonSelection.get(job.id) || {
