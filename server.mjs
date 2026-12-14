@@ -16,6 +16,7 @@ import {
 import { analyzeMaterials, reuseMaterialAnalysis } from "./server/material-analysis.mjs";
 import { paidAnalysis } from "./server/analysis-billing.mjs";
 import {simulateRecharge,simulatedRechargeEnabled,RECHARGE_PACKS} from './server/recharge.mjs';
+import {saveDraft,getDraft} from './server/drafts.mjs';
 import { assertProductionReady, deploymentReadiness, generationUsage } from "./server/readiness.mjs";
 import { resultArchive } from "./server/result-archive.mjs";
 import {
@@ -214,6 +215,13 @@ export async function buildApp() {
   });
 
   app.get('/api/recharge/packs',{preHandler:authenticate},async()=>({enabled:simulatedRechargeEnabled(),packs:RECHARGE_PACKS}));
+  app.get('/api/project-draft',{preHandler:authenticate},async request=>getDraft(db,request.auth.user));
+  app.put('/api/project-draft',{preHandler:[authenticate,csrfGuard]},async request=>saveDraft(db,request.auth.user,request.body));
+  app.delete('/api/project-draft',{preHandler:[authenticate,csrfGuard]},async request=>{await db.query('DELETE FROM project_drafts WHERE user_id=$1',[request.auth.user.id]);return {ok:true};});
+  app.get('/api/uploads/:id/content',{preHandler:authenticate},async(request,reply)=>{
+    const [upload]=await validateUserUploads(db,request.auth.user.id,[request.params.id],{required:true});
+    return reply.type(upload.mime_type).header('Cache-Control','private, no-store').header('X-Content-Type-Options','nosniff').send(await readFile(resolveUploadPath(upload.storage_path)));
+  });
   app.post('/api/recharge/simulate',{preHandler:[authenticate,csrfGuard],config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async request=>simulateRecharge(db,request.auth.user,request.body||{}));
   app.post(
     "/api/auth/logout",

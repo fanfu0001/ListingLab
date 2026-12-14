@@ -25,6 +25,10 @@ const state = {
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const uploadMemo = new Map();
+let draftReady = false, draftTimer, draftVersion = 0, draftBusy = 0;
+let pendingAnalysisRequestId = null;
+let draftAccount = null;
 
 function bindImagePreview() {
   const dialog = document.createElement("dialog");
@@ -623,13 +627,20 @@ async function uploadReferences(fileList) {
   const files = [...fileList];
   if (!files.length) return [];
   if (files.length > 10) throw new Error("一次最多上传10张图片");
-  const form = new FormData();
-  files.forEach((file) => form.append("images", file, file.name));
-  const result = await api("/api/uploads", { method: "POST", body: form });
-  return result.uploads.map((upload) => upload.id);
+  const key = file => `${state.data.account.id}:${file.name}:${file.size}:${file.lastModified}`;
+  const missing = files.filter(file=>!uploadMemo.has(key(file)));
+  if(missing.length) {
+    const form = new FormData(); missing.forEach(file=>form.append('images',file,file.name));
+    const uploaded = api('/api/uploads',{method:'POST',body:form});
+    missing.forEach((file,index)=>uploadMemo.set(key(file),uploaded.then(result=>result.uploads[index].id).catch(error=>{uploadMemo.delete(key(file));throw error;})));
+  }
+  return Promise.all(files.map(file=>uploadMemo.get(key(file))));
 }
 
 async function finishCreatedTask(created, message) {
+  clearTimeout(draftTimer);draftTimer=null; draftVersion++; draftReady=false;
+  await api('/api/project-draft',{method:'PUT',body:JSON.stringify({completed:true,referenceIds:[]})}).catch(()=>{});
+  localStorage.removeItem('listinglab-draft-'+state.data.account.id);
   state.currentJobId = created.job.id;
   state.data = await api("/api/bootstrap");
   renderAll();
@@ -637,6 +648,7 @@ async function finishCreatedTask(created, message) {
   await openJob(created.job.id);
   startPolling(created.job.id);
   showToast(message);
+  draftReady=true;
 }
 
 const uploadPickers = new Map();
@@ -670,6 +682,7 @@ function bindUploadPicker(inputId, noteId, quick = false) {
         render();
       }),
     );
+    queueDraftSave();
   };
   input.addEventListener("change", () => {
     const messages = new Set();
@@ -708,6 +721,11 @@ function bindUploadPicker(inputId, noteId, quick = false) {
     if (messages.size) showToast([...messages].join("；"));
   });
   uploadPickers.set(inputId, {
+    restore(files) {
+      items.forEach(item=>URL.revokeObjectURL(item.url));
+      items=files.map(file=>({file,url:URL.createObjectURL(file)}));
+      render();
+    },
     clear() {
       items.forEach((item) => URL.revokeObjectURL(item.url));
       items = [];
@@ -1302,6 +1320,7 @@ function renderAll() {
 }
 
 async function loadWorkspace(session) {
+  draftReady=false;
   state.auth = session.user;
   state.existingSession = session;
   state.csrfToken = session.csrfToken;
@@ -1313,6 +1332,7 @@ async function loadWorkspace(session) {
     bindJobList();
     $("#recharge-button").addEventListener("click", () => $('#recharge-panel').scrollIntoView({behavior:'smooth',block:'center'}));
   }
+  await restoreProjectDraft().catch(error=>{draftReady=true;$('#draft-status').textContent='草稿恢复失败：'+error.message+'，请稍后重试；已付费分析仍保存在服务端';});
   const requestedView = readRoute().view;
   const allowedView =
     requestedView === "admin" && state.data.account.role !== "admin"
@@ -1351,6 +1371,74 @@ async function init() {
   }
 }
 
+function draftFields() {
+  return Object.fromEntries($$('#project-form input[id],#project-form select[id],#project-form textarea[id],#quick-project-form input[id],#quick-project-form select[id]').filter(el=>el.type!=='file'&&el.id!=='analysis-mode').map(el=>[el.id,el.type==='checkbox'?el.checked:el.value]));
+}
+function draftPayload() {
+  const valid=state.analysis?.signature===materialSignature();
+  return {fields:draftFields(),settings:Object.fromEntries(['selectedPack','imageCount','sizePresetId','targetWidth','targetHeight','quality','generationMode','createMode'].map(key=>[key,state[key]])),analysis:valid?state.analysis:null,analysisMode:$('#analysis-mode')?.value||'standard',edits:valid?state.analysis.slots.map((slot,i)=>({title:$(`[data-plan-title="${i}"]`)?.value||slot.title,direction:$(`[data-plan-direction="${i}"]`)?.value||slot.direction})):[],referenceIds:state.reuseReferences.map(r=>r.id),pendingAnalysisRequestId,clientSavedAt:new Date().toISOString()};
+}
+function queueDraftSave() {
+  if(!draftReady||!state.data)return;
+  const payload=draftPayload();
+  try {localStorage.setItem('listinglab-draft-'+state.data.account.id,JSON.stringify(payload));} catch {}
+  clearTimeout(draftTimer); const version=++draftVersion;
+  $('#draft-status').textContent='正在保存草稿与素材…';
+  draftTimer=setTimeout(()=>{draftTimer=null;persistProjectDraft(version).catch(error=>{$('#draft-status').textContent='草稿尚未保存：'+error.message+'，请暂勿刷新';});},250);
+}
+async function persistProjectDraft(version=++draftVersion) {
+  if(!draftReady)return;
+  draftBusy++;
+  try {
+    const standard=await uploadReferences($('#reference-files').files);
+    const quick=await uploadReferences($('#quick-reference-files').files);
+    if(version!==draftVersion)return;
+    const payload=draftPayload();
+    payload.referenceIds=[...new Set([...payload.referenceIds,...standard])];
+    payload.quickFiles=quick.map((id,i)=>({id,name:$('#quick-reference-files').files[i].name,lastModified:$('#quick-reference-files').files[i].lastModified}));
+    await api('/api/project-draft',{method:'PUT',body:JSON.stringify(payload)});
+    if(version!==draftVersion)return;
+    localStorage.setItem('listinglab-draft-'+state.data.account.id,JSON.stringify(payload));
+    $('#draft-status').textContent='草稿已保存 · 刷新后恢复资料、素材和分析，无需重复付费';
+  } finally {draftBusy--;}
+}
+async function restoreProjectDraft() {
+  draftReady=false;
+  if(draftAccount&&draftAccount!==state.data.account.id){$('#project-form').reset();$('#quick-project-form').reset();uploadPickers.get('#reference-files').clear();uploadPickers.get('#quick-reference-files').clear();state.analysis=null;state.reuseReferences=[];$('#analysis-result').textContent='';renderReuseMaterials();}
+  draftAccount=state.data.account.id;
+  let result;
+  try {result=await api('/api/project-draft');} catch {$('#draft-status').textContent='草稿恢复暂时失败，请稍后刷新；已付费分析仍在服务端保存';draftReady=true;return;}
+  let local;
+  try {local=JSON.parse(localStorage.getItem('listinglab-draft-'+state.data.account.id)||'null');}catch{}
+  let saved=result.draft;
+  if(local&&(!saved||!saved.clientSavedAt||local.clientSavedAt>saved.clientSavedAt))saved={...local,referenceIds:result.draft?.referenceIds||local.referenceIds,analysis:result.draft?(result.recovered?result.draft.analysis:result.draft.analysis?local.analysis:null):local.analysis};
+  if(saved&&!saved.completed) {
+    pendingAnalysisRequestId=result.pending?saved.pendingAnalysisRequestId:null;
+    let notes={};try{notes=JSON.parse(saved.analysis?.notes||'{}');}catch{}
+    const recoveredFields={productName:'product-name',category:'category',sellingPoints:'selling-points',audience:'audience',dimensions:'product-dimensions',material:'product-material',packageContents:'product-package',certifications:'product-certifications',factsSource:'facts-source',notes:'analysis-notes'};
+    for(const [key,id] of Object.entries(recoveredFields))if(typeof notes[key]==='string'&&!saved.fields?.[id])$('#'+id).value=notes[key];
+    if(!$('#product-name').value&&saved.analysis?.productName)$('#product-name').value=saved.analysis.productName;
+    for(const [id,value] of Object.entries(saved.fields||{})){const el=document.getElementById(id);if(el&&el.closest('#project-form,#quick-project-form')&&el.type!=='file'){if(el.type==='checkbox')el.checked=Boolean(value);else el.value=value;}}
+    for(const key of ['selectedPack','imageCount','sizePresetId','targetWidth','targetHeight','quality','generationMode','createMode'])if(saved.settings?.[key]!==undefined)state[key]=saved.settings[key];
+    if(!saved.settings&&saved.analysis){state.selectedPack=saved.analysis.packId||'listing6';state.imageCount=saved.analysis.slots.length;}
+    state.reuseReferences=(saved.referenceIds||[]).map(id=>({id,url:`/api/uploads/${encodeURIComponent(id)}/content`}));
+    renderReuseMaterials();renderPacks();renderSizePresets();$('#image-count').value=String(state.imageCount);setCreateMode(state.createMode);
+    if(saved.analysis){state.analysis={...saved.analysis,uploadIds:saved.referenceIds,signature:materialSignature()};renderMaterialAnalysis(state.analysis,true);$('#analysis-mode').value=saved.analysisMode||'standard';for(const [i,edit] of (saved.edits||[]).entries()){const title=$(`[data-plan-title="${i}"]`),direction=$(`[data-plan-direction="${i}"]`);if(title)title.value=edit.title;if(direction)direction.value=edit.direction;}}
+    if(saved.quickFiles?.length) {
+      const files=await Promise.all(saved.quickFiles.map(async item=>{const response=await fetch(`/api/uploads/${encodeURIComponent(item.id)}/content`);if(!response.ok)throw Error('历史素材读取失败');const blob=await response.blob();const file=new File([blob],item.name,{type:blob.type,lastModified:item.lastModified});uploadMemo.set(`${state.data.account.id}:${file.name}:${file.size}:${file.lastModified}`,Promise.resolve(item.id));return file;}));
+      uploadPickers.get('#quick-reference-files').restore(files);
+    }
+    $('#draft-status').textContent=result.recovered?'已免费找回上次付费分析和素材，请核对资料；无需再次分析':'已恢复草稿、素材与方案修改，无需再次分析';
+    updateQuote();updateQuickQuote();
+  }
+  draftReady=true;
+  $('#analyze-materials').disabled=Boolean(result.pending)||!state.data.materialAnalysis?.configured;
+  if(result.pending){$('#draft-status').textContent='上次分析仍在处理中，结果返回后会自动找回，请勿重复付费分析';setTimeout(()=>restoreProjectDraft().catch(()=>{}),5000);}
+}
+document.addEventListener('input',event=>{if(event.target.closest?.('#project-form,#quick-project-form'))queueDraftSave();});
+document.addEventListener('change',event=>{if(event.target.closest?.('#project-form,#quick-project-form'))queueDraftSave();});
+document.addEventListener('click',event=>{if(event.target.closest?.('#project-form,#quick-project-form,[data-create-mode]'))setTimeout(queueDraftSave,0);});
+window.addEventListener('beforeunload',event=>{if(draftBusy||draftTimer){event.preventDefault();event.returnValue='';}});
 init();
 function productFacts() {
   return {
@@ -1496,6 +1584,7 @@ function bindPhaseControls() {
   $("#analyze-materials").addEventListener("click", async () => {
     const button = $("#analyze-materials");
     if (button.dataset.busy === "true") return;
+    if(pendingAnalysisRequestId){showToast('正在找回上次分析结果，请勿重复付费分析');return;}
     const output = $("#analysis-result");
     if (!state.reuseReferences.length && !$('#reference-files').files.length) { focusProductUpload(); return; }
     const confirmedCredits = state.data.materialAnalysis.credits;
@@ -1528,10 +1617,13 @@ function bindPhaseControls() {
       };
       showProgress();
       timer = setInterval(showProgress, 1000);
+      pendingAnalysisRequestId=crypto.randomUUID();
+      clearTimeout(draftTimer);draftTimer=null;
+      await persistProjectDraft(++draftVersion);
       const result = await api("/api/material-analysis", {
         method: "POST",
         body: JSON.stringify({
-          requestId: crypto.randomUUID(),
+          requestId: pendingAnalysisRequestId,
           confirmedCredits,
           referenceUploadIds: ids,
           packId: state.selectedPack,
@@ -1552,6 +1644,8 @@ function bindPhaseControls() {
       state.analysis = { ...result, signature: materialSignature(), uploadIds: ids };
       updateQuote();
       renderMaterialAnalysis(result);
+      pendingAnalysisRequestId=null;
+      await persistProjectDraft(++draftVersion);
 
     } catch (error) {
       state.analysis = null;
@@ -1564,6 +1658,7 @@ function bindPhaseControls() {
       button.removeAttribute("aria-busy");
       button.disabled = !state.data?.materialAnalysis?.configured;
       try { state.data = await api("/api/bootstrap"); renderCredits(); $("#top-balance").textContent = formatNumber(state.data.account.balance); } catch {}
+      if(pendingAnalysisRequestId)await restoreProjectDraft().catch(()=>{});
     }
   });
   $("#project-form").addEventListener("input", (event) => {

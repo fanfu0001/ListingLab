@@ -62,6 +62,11 @@ export async function migrateDatabase(db) {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
+    CREATE TABLE IF NOT EXISTS project_drafts (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      payload JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
     CREATE TABLE IF NOT EXISTS recharge_orders (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id),
