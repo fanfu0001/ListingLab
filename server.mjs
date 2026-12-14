@@ -16,7 +16,7 @@ import {
 import { analyzeMaterials, reuseMaterialAnalysis } from "./server/material-analysis.mjs";
 import { paidAnalysis } from "./server/analysis-billing.mjs";
 import {simulateRecharge,simulatedRechargeEnabled,RECHARGE_PACKS} from './server/recharge.mjs';
-import {saveDraft,getDraft} from './server/drafts.mjs';
+import {saveDraft,getDraft,draftIdentity,distinctDrafts} from './server/drafts.mjs';
 import {clientError} from './server/errors.mjs';
 import { assertProductionReady, deploymentReadiness, generationUsage } from "./server/readiness.mjs";
 import { resultArchive } from "./server/result-archive.mjs";
@@ -217,12 +217,18 @@ export async function buildApp() {
 
   app.get('/api/recharge/packs',{preHandler:authenticate},async()=>({enabled:simulatedRechargeEnabled(),packs:RECHARGE_PACKS}));
   app.get('/api/project-draft',{preHandler:authenticate},async request=>getDraft(db,request.auth.user));
-  app.get('/api/project-draft/archives',{preHandler:authenticate},async request=>({drafts:(await db.query('SELECT id,payload,created_at FROM project_draft_archives WHERE user_id=$1 ORDER BY created_at DESC LIMIT 30',[request.auth.user.id])).rows}));
+  app.get('/api/project-draft/archives',{preHandler:authenticate},async request=>({drafts:distinctDrafts((await db.query('SELECT id,payload,created_at FROM project_draft_archives WHERE user_id=$1 ORDER BY created_at DESC',[request.auth.user.id])).rows).slice(0,30)}));
   app.post('/api/project-draft/archive',{preHandler:[authenticate,csrfGuard]},async request=>{
     const current=await getDraft(db,request.auth.user);
     if(current.pending)throw clientError('分析正在进行，请等待结果后再新建项目');
     const meaningful=current.draft?.analysis || current.draft?.referenceIds?.length || current.draft?.quickFiles?.length || Object.entries(current.draft?.fields||{}).some(([key,value])=>['product-name','category','selling-points','audience','analysis-notes','quick-product-name'].includes(key)&&String(value||'').trim());
-    if(current.draft&&!current.draft.completed&&meaningful)await db.query("INSERT INTO project_draft_archives(id,user_id,payload) VALUES($1,$2,$3::jsonb)",['draft_'+randomUUID(),request.auth.user.id,JSON.stringify(current.draft)]);
+    if(current.draft&&!current.draft.completed&&meaningful){
+      const archives=(await db.query('SELECT id,payload FROM project_draft_archives WHERE user_id=$1 ORDER BY created_at DESC',[request.auth.user.id])).rows;
+      const existing=archives.find(item=>draftIdentity(item.payload)===draftIdentity(current.draft)||item.id===current.draft.draftOriginId);
+      const id=existing?.id||'draft_'+randomUUID();
+      const payload={...current.draft,draftOriginId:current.draft.draftOriginId||id};
+      await db.query("INSERT INTO project_draft_archives(id,user_id,payload) VALUES($1,$2,$3::jsonb) ON CONFLICT(id) DO UPDATE SET payload=EXCLUDED.payload,created_at=NOW() WHERE project_draft_archives.user_id=EXCLUDED.user_id",[id,request.auth.user.id,JSON.stringify(payload)]);
+    }
     await saveDraft(db,request.auth.user,{completed:true,referenceIds:[],clientSavedAt:new Date().toISOString()});
     return {ok:true};
   });

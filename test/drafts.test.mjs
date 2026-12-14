@@ -6,7 +6,7 @@ import sharp from 'sharp';
 process.env.DATABASE_DIR=path.join(tmpdir(),'listinglab-drafts-'+Date.now());
 process.env.UPLOAD_DIR=path.join(process.env.DATABASE_DIR,'uploads');
 const {getDb}=await import('../server/db.mjs');
-const {saveDraft,getDraft}=await import('../server/drafts.mjs');
+const {saveDraft,getDraft,distinctDrafts}=await import('../server/drafts.mjs');
 const {saveUserUploads}=await import('../server/uploads.mjs');
 test('资料、图片和编辑方案按账号保存；丢失的付费分析免费找回，旧保存不覆盖新草稿',async()=>{
  const db=await getDb();const user=(await db.query("SELECT * FROM users WHERE role='admin'")).rows[0];
@@ -19,6 +19,8 @@ test('资料、图片和编辑方案按账号保存；丢失的付费分析免�
  const recovered=await getDraft(db,user);
  assert.equal(recovered.recovered,true);assert.equal(recovered.draft.analysis.id,'draft-analysis');assert.equal(recovered.references[0].id,image.id);
  const payload={fields:{'product-name':'顾客填写'},referenceIds:[image.id],analysis:{...plan,id:'draft-analysis'},edits:[{title:'改过的标题',direction:'改过的要求'}],clientSavedAt:'2026-12-13T10:00:00.000Z'};
+ assert.equal(distinctDrafts([{payload},{payload:{...payload,clientSavedAt:'later'}}]).length,1);
+ assert.equal(distinctDrafts([{payload},{payload:{...payload,analysis:{...plan,id:'different'}}}]).length,2);
  await saveDraft(db,user,payload);
  await saveDraft(db,user,{...payload,fields:{'product-name':'旧内容'},clientSavedAt:'2026-12-13T09:00:00.000Z'});
  const restored=await getDraft(db,user);assert.equal(restored.draft.fields['product-name'],'顾客填写');assert.equal(restored.draft.edits[0].direction,'改过的要求');
