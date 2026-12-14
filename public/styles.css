@@ -732,3 +732,5 @@ small { font-size: 14px; }
   .generation-confirmation dd, .readable-info dd { margin-bottom: 10px; }
   .suggestion-heading { flex-wrap: wrap; gap: 4px 10px; }
 }
+
+.draft-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 18px;padding:14px 16px;background:#fff7f1;border:1px solid #ffd1b8;border-radius:12px}.draft-toolbar p{flex:1;min-width:220px;margin:0}.draft-toolbar button{background:white;color:#b64717;border:1px solid #f5b796;border-radius:9px;padding:9px 13px;font-size:14px;font-weight:600;cursor:pointer}.draft-history-list{display:grid;gap:10px;max-height:45vh;overflow:auto}.draft-history-list button{text-align:left;display:grid;gap:6px;padding:14px;background:#fff8f3;border:1px solid #f2d3be;border-radius:12px;cursor:pointer}.draft-history-list span{font-size:14px;color:#697386}

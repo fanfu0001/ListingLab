@@ -29,6 +29,7 @@ const uploadMemo = new Map();
 let draftReady = false, draftTimer, draftVersion = 0, draftBusy = 0;
 let pendingAnalysisRequestId = null;
 let draftAccount = null;
+let pendingDraftChoice = null;
 
 function bindImagePreview() {
   const dialog = document.createElement("dialog");
@@ -490,6 +491,7 @@ function switchView(viewName, updateHash = true) {
     history.pushState(null, "", nextHash);
   window.scrollTo({ top: 0, behavior: "smooth" });
   if (viewName === "tasks") renderTasks();
+  if(viewName==='create'&&pendingDraftChoice){const choice=pendingDraftChoice;pendingDraftChoice=null;chooseProjectDraft(choice);}
 }
 
 function readRoute() {
@@ -1402,16 +1404,56 @@ async function persistProjectDraft(version=++draftVersion) {
     $('#draft-status').textContent='草稿已保存 · 刷新后恢复资料、素材和分析，无需重复付费';
   } finally {draftBusy--;}
 }
-async function restoreProjectDraft() {
+function resetProjectDraft() {
+  draftReady=false;clearTimeout(draftTimer);draftTimer=null;++draftVersion;
+  $('#project-form').reset();$('#quick-project-form').reset();
+  uploadPickers.get('#reference-files').clear();uploadPickers.get('#quick-reference-files').clear();
+  state.analysis=null;state.reuseReferences=[];pendingAnalysisRequestId=null;
+  Object.assign(state,{selectedPack:'listing6',imageCount:7,sizePresetId:'amazon-square',targetWidth:2000,targetHeight:2000,quality:'low',generationMode:'native'});
+  $('#analysis-result').textContent='';renderReuseMaterials();renderPacks();renderSizePresets();$('#image-count').value='7';setCreateMode('standard');updateQuote();updateQuickQuote();
+}
+async function newProjectDraft(saveCurrent=true) {
+  if(draftBusy){showToast('素材正在保存，请保存完成后再新建');return;}
+  if(saveCurrent&&draftReady){clearTimeout(draftTimer);draftTimer=null;await persistProjectDraft(++draftVersion);}
+  await api('/api/project-draft/archive',{method:'POST',body:'{}'});
+  resetProjectDraft();localStorage.removeItem('listinglab-draft-'+state.data.account.id);
+  $('#draft-status').textContent='已新建空白项目，上次未生成的内容保留在历史草稿中';draftReady=true;
+}
+function chooseProjectDraft(result) {
+  const dialog=document.createElement('dialog');dialog.className='generation-confirmation';
+  dialog.innerHTML='<h2>上次还有未生成的内容</h2><p>要继续上次填写的资料和图片方案吗？恢复草稿不会再次扣分析积分。</p><p class="muted">选择新建，上次内容会保留在“历史草稿”中。</p><div class="confirmation-actions"><button type="button" data-new>新建空白项目</button><button type="button" data-restore>恢复上次草稿</button></div>';
+  document.body.append(dialog);dialog.showModal();
+  const restore=async()=>{dialog.remove();await restoreProjectDraft(result);};
+  dialog.querySelector('[data-restore]').onclick=()=>restore().catch(error=>showToast(error.message));
+  dialog.querySelector('[data-new]').onclick=async()=>{try{await newProjectDraft(false);dialog.remove();}catch(error){showToast(error.message);}};
+  dialog.addEventListener('cancel',event=>{event.preventDefault();restore().catch(error=>showToast(error.message));});
+}
+async function showDraftHistory() {
+  const result=await api('/api/project-draft/archives');
+  const dialog=document.createElement('dialog');dialog.className='generation-confirmation';
+  dialog.innerHTML='<h2>历史草稿</h2><p class="muted">恢复资料、素材和分析免费。当前内容会先保存为另一份历史草稿。</p><div class="draft-history-list">'+(result.drafts.length?result.drafts.map((item,i)=>`<button type="button" data-draft-index="${i}"><strong>${escapeHtml(item.payload.fields?.['product-name']||item.payload.analysis?.productName||'未命名项目')}</strong><span>${escapeHtml(new Date(item.created_at).toLocaleString())} · ${(item.payload.referenceIds||[]).length} 张素材${item.payload.analysis?' · 含分析方案':''}</span></button>`).join(''):'<p>暂无历史草稿</p>')+'</div><div class="confirmation-actions"><button type="button" data-close>关闭</button></div>';
+  document.body.append(dialog);dialog.showModal();dialog.querySelector('[data-close]').onclick=()=>dialog.remove();
+  dialog.addEventListener('close',()=>dialog.remove());
+  dialog.querySelectorAll('[data-draft-index]').forEach(button=>button.onclick=async()=>{try{
+    if(draftBusy)throw Error('草稿正在保存，请稍后再恢复');
+    clearTimeout(draftTimer);draftTimer=null;await persistProjectDraft(++draftVersion);
+    await api('/api/project-draft/archive',{method:'POST',body:'{}'});
+    const saved={...result.drafts[Number(button.dataset.draftIndex)].payload,clientSavedAt:new Date().toISOString()};
+    await api('/api/project-draft',{method:'PUT',body:JSON.stringify(saved)});
+    localStorage.removeItem('listinglab-draft-'+state.data.account.id);resetProjectDraft();dialog.remove();await restoreProjectDraft({draft:saved});
+  }catch(error){showToast(error.message);}});
+}
+async function restoreProjectDraft(acceptedResult) {
   draftReady=false;
   if(draftAccount&&draftAccount!==state.data.account.id){$('#project-form').reset();$('#quick-project-form').reset();uploadPickers.get('#reference-files').clear();uploadPickers.get('#quick-reference-files').clear();state.analysis=null;state.reuseReferences=[];$('#analysis-result').textContent='';renderReuseMaterials();}
   draftAccount=state.data.account.id;
   let result;
-  try {result=await api('/api/project-draft');} catch {$('#draft-status').textContent='草稿恢复暂时失败，请稍后刷新；已付费分析仍在服务端保存';draftReady=true;return;}
+  try {result=acceptedResult||await api('/api/project-draft');} catch {$('#draft-status').textContent='草稿恢复暂时失败，请稍后刷新；已付费分析仍在服务端保存';draftReady=true;return;}
   let local;
   try {local=JSON.parse(localStorage.getItem('listinglab-draft-'+state.data.account.id)||'null');}catch{}
   let saved=result.draft;
   if(local&&(!saved||!saved.clientSavedAt||local.clientSavedAt>saved.clientSavedAt))saved={...local,referenceIds:result.draft?.referenceIds||local.referenceIds,analysis:result.draft?(result.recovered?result.draft.analysis:result.draft.analysis?local.analysis:null):local.analysis};
+  if(saved&&!saved.completed&&!acceptedResult&&!result.pending){const choice={...result,draft:saved};if(readRoute().view==='create')chooseProjectDraft(choice);else pendingDraftChoice=choice;return;}
   if(saved&&!saved.completed) {
     pendingAnalysisRequestId=result.pending?saved.pendingAnalysisRequestId:null;
     let notes={};try{notes=JSON.parse(saved.analysis?.notes||'{}');}catch{}
@@ -1433,11 +1475,14 @@ async function restoreProjectDraft() {
   }
   draftReady=true;
   $('#analyze-materials').disabled=Boolean(result.pending)||!state.data.materialAnalysis?.configured;
-  if(result.pending){$('#draft-status').textContent='上次分析仍在处理中，结果返回后会自动找回，请勿重复付费分析';setTimeout(()=>restoreProjectDraft().catch(()=>{}),5000);}
+  if(result.pending){$('#draft-status').textContent='上次分析仍在处理中，结果返回后会自动找回，请勿重复付费分析';setTimeout(async()=>restoreProjectDraft(await api('/api/project-draft')).catch(()=>{}),5000);}
 }
+
+$('#draft-new').addEventListener('click',()=>newProjectDraft().catch(error=>showToast(error.message)));
+$('#draft-history').addEventListener('click',()=>showDraftHistory().catch(error=>showToast(error.message)));
 document.addEventListener('input',event=>{if(event.target.closest?.('#project-form,#quick-project-form'))queueDraftSave();});
 document.addEventListener('change',event=>{if(event.target.closest?.('#project-form,#quick-project-form'))queueDraftSave();});
-document.addEventListener('click',event=>{if(event.target.closest?.('#project-form,#quick-project-form,[data-create-mode]'))setTimeout(queueDraftSave,0);});
+document.addEventListener('click',event=>{if(event.target.closest?.('#draft-new,#draft-history'))return;if(event.target.closest?.('#project-form,#quick-project-form,[data-create-mode]'))setTimeout(queueDraftSave,0);});
 window.addEventListener('beforeunload',event=>{if(draftBusy||draftTimer){event.preventDefault();event.returnValue='';}});
 init();
 function productFacts() {

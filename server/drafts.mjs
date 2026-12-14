@@ -15,7 +15,7 @@ export async function getDraft(db,user) {
   let draft=saved?.payload || null;
   let recovered=false;
   let pending=false;
-  if(!draft?.analysis && !draft?.completed) {
+  if(!draft?.analysis && !draft?.completed && (!draft || draft.pendingAnalysisRequestId || draft.referenceIds?.length)) {
     const paid=(await db.query("SELECT result,status FROM analysis_requests WHERE user_id=$1 AND (status='completed' OR status='running') AND ($2::text IS NULL OR id=$2) ORDER BY created_at DESC LIMIT 1",[user.id,draft?.pendingAnalysisRequestId?`${user.id}:${draft.pendingAnalysisRequestId}`:null])).rows[0];
     pending=paid?.status==='running';
     if(paid?.result?.id) {
