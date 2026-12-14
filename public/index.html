@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="ListingLab 亚马逊视觉生成工作台" />
     <title>ListingLab · 亚马逊视觉工作台</title>
-    <link rel="stylesheet" href="/styles.css?v=37" />
+    <link rel="stylesheet" href="/styles.css?v=39" />
   </head>
   <body>
     <div class="loading-screen" id="loading-screen">
@@ -237,6 +237,7 @@
           <button class="nav-item" data-view="credits" type="button">
             <span class="nav-icon">◎</span><span>积分中心</span>
           </button>
+          <button class="nav-item" data-view="drafts" type="button"><span class="nav-icon">▤</span><span>历史草稿</span></button>
         </nav>
 
         <div class="sidebar-section" id="admin-nav-section" hidden>
@@ -473,6 +474,9 @@
             </form>
           </section>
 
+          <section class="view" id="view-drafts" data-page-title="历史草稿" data-page-eyebrow="PROJECT DRAFTS">
+            <div class="panel"><div class="panel-heading"><div><h2>还没生图的项目</h2><p class="muted">填写中的资料、已上传素材和分析方案保存在这里。继续编辑免费，提交生成后请到任务中心查看。</p></div><button type="button" id="drafts-new" class="button">＋ 新建项目</button></div><div id="drafts-board" class="drafts-board" aria-live="polite"></div></div>
+          </section>
           <section class="view" id="view-tasks" data-page-title="任务与生成结果" data-page-eyebrow="PRODUCTION QUEUE">
             <div class="tasks-layout">
               <section class="panel">
@@ -518,6 +522,6 @@
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="/app.js?v=50"></script>
+    <script type="module" src="/app.js?v=52"></script>
   </body>
 </html>

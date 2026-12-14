@@ -42,6 +42,10 @@ test('资料、图片和编辑方案按账号保存；丢失的付费分析免�
  assert.equal((await getDraft(db,user)).draft.completed,true);
  const history=(await app.inject({url:'/api/project-draft/archives',headers:{cookie}})).json();
  assert.equal(history.drafts.length,1);assert.equal(history.drafts[0].payload.edits[0].direction,'改过的要求');
+ await saveDraft(db,user,{...payload,draftOriginId:history.drafts[0].id,clientSavedAt:new Date().toISOString()});
+ await saveDraft(db,user,{completed:true,submitted:true,referenceIds:[]});
+ const submitted=(await app.inject({url:'/api/project-draft/archives',headers:{cookie}})).json();
+ assert.equal(submitted.drafts[0].payload.completed,true);
  assert.equal((await app.inject({url:'/api/project-draft/archives'})).statusCode,401);
  assert.equal(Number((await db.query('SELECT balance FROM wallets WHERE user_id=$1',[user.id])).rows[0].balance),balance);
  await app.close();await db.close();

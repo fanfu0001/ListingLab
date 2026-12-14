@@ -7,6 +7,10 @@ export async function saveDraft(db,user,payload) {
   await validateUserUploads(db,user.id,ids);
   await validateUserUploads(db,user.id,(payload.quickFiles||[]).map(file=>file.id));
   if(!payload.clientSavedAt)payload={...payload,clientSavedAt:new Date().toISOString()};
+  if(payload.completed&&payload.submitted){
+    const previous=(await db.query('SELECT payload FROM project_drafts WHERE user_id=$1',[user.id])).rows[0]?.payload;
+    if(previous?.draftOriginId)await db.query("UPDATE project_draft_archives SET payload=jsonb_set(payload,'{completed}','true'::jsonb) WHERE user_id=$1 AND (id=$2 OR payload->>'draftOriginId'=$2)",[user.id,previous.draftOriginId]);
+  }
   await db.query("INSERT INTO project_drafts(user_id,payload) VALUES($1,$2::jsonb) ON CONFLICT(user_id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW() WHERE COALESCE(project_drafts.payload->>'clientSavedAt','')<=EXCLUDED.payload->>'clientSavedAt'",[user.id,JSON.stringify(payload)]);
   return {saved:true};
 }
