@@ -977,7 +977,7 @@ async function submitProject(event) {
       generationMode: state.generationMode,
     };
     const planned =
-      state.analysis && state.analysis.signature === materialSignature() && $("#analysis-mode")?.value === "plan";
+      state.analysis && state.analysis.signature === materialSignature() && $("#analysis-mode")?.checked === true;
     if (planned) {
       if (!state.analysis.ready) throw new Error("这套方案有待确认的信息；可以切换为按填写资料直接生成，或补充后重新分析。");
       payload.analysisEdits = state.analysis.slots.map((slot,i)=>({title:$('[data-plan-title="'+i+'"]').value,direction:$('[data-plan-direction="'+i+'"]').value}));
@@ -1380,7 +1380,7 @@ function draftFields() {
 }
 function draftPayload() {
   const valid=state.analysis?.signature===materialSignature();
-  return {draftOriginId,fields:draftFields(),settings:Object.fromEntries(['selectedPack','imageCount','sizePresetId','targetWidth','targetHeight','quality','generationMode','createMode'].map(key=>[key,state[key]])),analysis:valid?state.analysis:null,analysisMode:$('#analysis-mode')?.value||'standard',edits:valid?state.analysis.slots.map((slot,i)=>({title:$(`[data-plan-title="${i}"]`)?.value||slot.title,direction:$(`[data-plan-direction="${i}"]`)?.value||slot.direction})):[],referenceIds:state.reuseReferences.map(r=>r.id),pendingAnalysisRequestId,clientSavedAt:new Date().toISOString()};
+  return {draftOriginId,fields:draftFields(),settings:Object.fromEntries(['selectedPack','imageCount','sizePresetId','targetWidth','targetHeight','quality','generationMode','createMode'].map(key=>[key,state[key]])),analysis:valid?state.analysis:null,analysisMode:$('#analysis-mode')?.checked?'plan':'standard',edits:valid?state.analysis.slots.map((slot,i)=>({title:$(`[data-plan-title="${i}"]`)?.value||slot.title,direction:$(`[data-plan-direction="${i}"]`)?.value||slot.direction})):[],referenceIds:state.reuseReferences.map(r=>r.id),pendingAnalysisRequestId,clientSavedAt:new Date().toISOString()};
 }
 function queueDraftSave() {
   if(!draftReady||!state.data)return;
@@ -1479,7 +1479,7 @@ async function restoreProjectDraft(acceptedResult) {
     if(!saved.settings&&saved.analysis){state.selectedPack=saved.analysis.packId||'listing6';state.imageCount=saved.analysis.slots.length;}
     state.reuseReferences=(saved.referenceIds||[]).map(id=>({id,url:`/api/uploads/${encodeURIComponent(id)}/content`}));
     renderReuseMaterials();renderPacks();renderSizePresets();$('#image-count').value=String(state.imageCount);setCreateMode(state.createMode);
-    if(saved.analysis){state.analysis={...saved.analysis,uploadIds:saved.referenceIds,signature:materialSignature()};renderMaterialAnalysis(state.analysis,true);$('#analysis-mode').value=saved.analysisMode||'standard';for(const [i,edit] of (saved.edits||[]).entries()){const title=$(`[data-plan-title="${i}"]`),direction=$(`[data-plan-direction="${i}"]`);if(title)title.value=edit.title;if(direction)direction.value=edit.direction;}}
+    if(saved.analysis){state.analysis={...saved.analysis,uploadIds:saved.referenceIds,signature:materialSignature()};renderMaterialAnalysis(state.analysis,true);$('#analysis-mode').checked=saved.analysisMode==='plan';for(const [i,edit] of (saved.edits||[]).entries()){const title=$(`[data-plan-title="${i}"]`),direction=$(`[data-plan-direction="${i}"]`);if(title)title.value=edit.title;if(direction)direction.value=edit.direction;}}
     if(saved.quickFiles?.length) {
       const files=await Promise.all(saved.quickFiles.map(async item=>{const response=await fetch(`/api/uploads/${encodeURIComponent(item.id)}/content`);if(!response.ok)throw Error('历史素材读取失败');const blob=await response.blob();const file=new File([blob],item.name,{type:blob.type,lastModified:item.lastModified});uploadMemo.set(`${state.data.account.id}:${file.name}:${file.size}:${file.lastModified}`,Promise.resolve(item.id));return file;}));
       uploadPickers.get('#quick-reference-files').restore(files);
@@ -1621,7 +1621,7 @@ function renderMaterialSuggestions(result) {
 function renderMaterialAnalysis(result, reused = false) {
   const output = $("#analysis-result");
   output.innerHTML = `
-    <label class="field analysis-choice"><span>是否使用分析方案？由你选择</span><select id="analysis-mode"><option value="standard">不使用方案，按我填写的资料直接生成</option><option value="plan">使用分析方案（展开后可编辑）</option></select><small>不选用也能提交。已经完成的分析单独计费，不随方案是否采用而退款。</small></label><div class="analysis-overview"><div><span class="analysis-badge">${result.ready ? "方案已就绪" : "需要确认"}</span><h4>${escapeHtml(result.productName || "商品图片方案")}</h4><p>${reused ? "已恢复历史方案，无需重复分析" : "已根据素材规划"} · ${result.slots.length} 张图片${reused ? " · 复用免费" : result.billing ? " · 已扣 " + result.billing.credits + " 积分" : ""}</p></div></div>
+    <div class="analysis-compact-result"><label class="analysis-choice"><input id="analysis-mode" type="checkbox"><span>使用这份分析方案</span></label><span class="analysis-compact-meta">${escapeHtml(result.productName || "商品图片方案")} · ${result.slots.length} 张 · ${reused ? "恢复免费" : result.billing ? "已扣 " + result.billing.credits + " 积分" : "方案已就绪"}</span></div><p class="analysis-choice-note">不勾选也能生成；分析费用独立计收。</p>
     ${result.questions.length ? `<section class="analysis-questions"><strong>请先确认这些信息</strong><ul>${result.questions.map(q=>`<li>${escapeHtml(q)}</li>`).join("")}</ul><p>展开上方“补充说明”填写后，重新分析即可。</p></section>` : ""}
     <details class="analysis-details"><summary>查看图片方案 · ${result.slots.length} 张</summary><div class="analysis-slot-grid">${result.slots.map((slot,i)=>`<details class="analysis-slot"><summary><span class="analysis-slot-number">${String(i+1).padStart(2,"0")}</span><strong>${escapeHtml(slot.title)}</strong><span class="analysis-slot-expand">查看要求</span></summary><label class="field"><span>图片标题</span><input data-plan-title="${i}" maxlength="60" value="${escapeHtml(slot.title)}"></label><label class="field"><span>画面要求（可以修改）</span><textarea data-plan-direction="${i}" rows="4" maxlength="800">${escapeHtml(slot.direction)}</textarea></label><small>参考素材 ${slot.sources.map(n=>n+1).join("、")}</small></details>`).join("")}</div></details>
     <details class="analysis-details"><summary>识别资料与来源 · ${result.facts.length} 项</summary><ul>${result.facts.map(f=>`<li>${escapeHtml(f.text)} <small>来源：${f.fromUser ? "用户填写" : f.sources.map(i=>`图片 ${i+1}`).join("、")}</small></li>`).join("")}</ul></details>
