@@ -890,8 +890,6 @@ async function submitQuickProject(event) {
   uploadPickers.get("#quick-reference-files").busy(true);
   try {
     if (await retryPendingTask()) return;
-    if (state.data.materialAnalysis?.required)
-      throw new Error("当前要求分析确认，请使用标准创建中的素材分析入口");
     const options = {
       packId: "listing6",
       imageCount: 7,
@@ -957,12 +955,10 @@ async function submitProject(event) {
       generationMode: state.generationMode,
     };
     const planned =
-      state.analysis && state.analysis.signature === materialSignature();
-    if (state.data.materialAnalysis?.required && !planned)
-      throw new Error("请先分析素材并确认方案");
+      state.analysis && state.analysis.signature === materialSignature() && $("#analysis-mode")?.value === "plan";
     if (planned) {
-      if (!state.analysis.ready || !$("#analysis-confirmed")?.checked)
-        throw new Error("请补充资料并勾选确认可用的生成方案");
+      if (!state.analysis.ready) throw new Error("这套方案有待确认的信息；可以切换为按填写资料直接生成，或补充后重新分析。");
+      payload.analysisEdits = state.analysis.slots.map((slot,i)=>({title:$('[data-plan-title="'+i+'"]').value,direction:$('[data-plan-direction="'+i+'"]').value}));
       payload.analysisId = state.analysis.id;
       payload.confirmedPlan = true;
       payload.imageCount = state.analysis.slots.length;
@@ -972,7 +968,7 @@ async function submitProject(event) {
       body: JSON.stringify(payload),
     });
     if (planned)
-      quotation.slots = state.analysis.slots.map((item) => item.title);
+      quotation.slots = payload.analysisEdits.map((item) => item.title);
     if (!(await confirmGeneration(quotation, payload.productName))) return;
     button.textContent = "正在安全上传素材…";
     payload.referenceUploadIds = planned
@@ -1468,7 +1464,6 @@ function renderMaterialSuggestions(result) {
       if (!current.includes(item.value.trim())) field.value = current ? current+(field.tagName === 'TEXTAREA' ? '\n' : '；')+item.value : item.value;
       if (!$('#facts-source').value.trim()) $('#facts-source').value = '用户选用图片分析建议，来源见分析结果';
       if (state.analysis) state.analysis.signature = materialSignature();
-      const confirmed = $('#analysis-confirmed'); if (confirmed) confirmed.checked = false;
       box.classList.add('is-added');
       box.innerHTML = '<span role="status">✓ 已追加，原有内容已保留</span>';
     });
@@ -1478,21 +1473,31 @@ function renderMaterialSuggestions(result) {
 function renderMaterialAnalysis(result, reused = false) {
   const output = $("#analysis-result");
   output.innerHTML = `
-    <div class="analysis-overview"><div><span class="analysis-badge">${result.ready ? "方案已就绪" : "需要确认"}</span><h4>${escapeHtml(result.productName || "商品图片方案")}</h4><p>${reused ? "已恢复历史方案，无需重复分析" : "已根据素材规划"} · ${result.slots.length} 张图片${reused ? " · 复用免费" : result.billing ? " · 已扣 " + result.billing.credits + " 积分" : ""}</p></div></div>
+    <label class="field analysis-choice"><span>是否使用分析方案？由你选择</span><select id="analysis-mode"><option value="standard">不使用方案，按我填写的资料直接生成</option><option value="plan">使用分析方案（展开后可编辑）</option></select><small>不选用也能提交。已经完成的分析单独计费，不随方案是否采用而退款。</small></label><div class="analysis-overview"><div><span class="analysis-badge">${result.ready ? "方案已就绪" : "需要确认"}</span><h4>${escapeHtml(result.productName || "商品图片方案")}</h4><p>${reused ? "已恢复历史方案，无需重复分析" : "已根据素材规划"} · ${result.slots.length} 张图片${reused ? " · 复用免费" : result.billing ? " · 已扣 " + result.billing.credits + " 积分" : ""}</p></div></div>
     ${result.questions.length ? `<section class="analysis-questions"><strong>请先确认这些信息</strong><ul>${result.questions.map(q=>`<li>${escapeHtml(q)}</li>`).join("")}</ul><p>展开上方“补充说明”填写后，重新分析即可。</p></section>` : ""}
-    <details class="analysis-details"><summary>查看图片方案 · ${result.slots.length} 张</summary><div class="analysis-slot-grid">${result.slots.map((slot,i)=>`<details class="analysis-slot"><summary><span class="analysis-slot-number">${String(i+1).padStart(2,"0")}</span><strong>${escapeHtml(slot.title)}</strong><span class="analysis-slot-expand">查看要求</span></summary><p>${escapeHtml(slot.direction)}</p><small>参考素材 ${slot.sources.map(n=>n+1).join("、")}</small></details>`).join("")}</div></details>
+    <details class="analysis-details"><summary>查看图片方案 · ${result.slots.length} 张</summary><div class="analysis-slot-grid">${result.slots.map((slot,i)=>`<details class="analysis-slot"><summary><span class="analysis-slot-number">${String(i+1).padStart(2,"0")}</span><strong>${escapeHtml(slot.title)}</strong><span class="analysis-slot-expand">查看要求</span></summary><label class="field"><span>图片标题</span><input data-plan-title="${i}" maxlength="60" value="${escapeHtml(slot.title)}"></label><label class="field"><span>画面要求（可以修改）</span><textarea data-plan-direction="${i}" rows="4" maxlength="800">${escapeHtml(slot.direction)}</textarea></label><small>参考素材 ${slot.sources.map(n=>n+1).join("、")}</small></details>`).join("")}</div></details>
     <details class="analysis-details"><summary>识别资料与来源 · ${result.facts.length} 项</summary><ul>${result.facts.map(f=>`<li>${escapeHtml(f.text)} <small>来源：${f.fromUser ? "用户填写" : f.sources.map(i=>`图片 ${i+1}`).join("、")}</small></li>`).join("")}</ul></details>
     ${result.warnings?.length ? `<details class="analysis-details"><summary>生成提示 · ${result.warnings.length} 项，不阻止生成</summary><ul>${result.warnings.map(w=>`<li>${escapeHtml(w)}</li>`).join("")}</ul></details>` : ""}
-    ${result.questions.length ? "" : '<label class="analysis-confirm"><input type="checkbox" id="analysis-confirmed"><span><strong>确认使用这套方案</strong><small>核对后勾选，再点击页面的提交生成任务。</small></span></label>'}`;
+`;
   renderMaterialSuggestions(result);
 }
 
+function focusProductUpload() {
+  const zone = $("#product-upload-zone");
+  zone.scrollIntoView({behavior:"smooth",block:"center"});
+  zone.focus({preventScroll:true});
+  zone.classList.add("needs-upload");
+  showToast("请先在高亮区域上传商品图片，再点击分析");
+  $("#upload-note").textContent = "请点击这里选择商品图片，上传后即可分析";
+}
 function bindPhaseControls() {
+  $("#upload-reuse-anchor").replaceWith($("#reuse-materials"));
+  $("#reference-files").addEventListener("change",()=>$("#product-upload-zone").classList.remove("needs-upload"));
   $("#analyze-materials").addEventListener("click", async () => {
     const button = $("#analyze-materials");
     if (button.dataset.busy === "true") return;
     const output = $("#analysis-result");
-    if (!state.reuseReferences.length && !$('#reference-files').files.length) { showToast('请先上传商品图片'); return; }
+    if (!state.reuseReferences.length && !$('#reference-files').files.length) { focusProductUpload(); return; }
     const confirmedCredits = state.data.materialAnalysis.credits;
     if (!window.confirm('素材分析将消耗 '+confirmedCredits+' 积分，失败退回。是否开始？')) return;
     clearMaterialSuggestions();
@@ -1506,7 +1511,7 @@ function bindPhaseControls() {
     output.setAttribute("aria-live", "polite");
     try {
       if (!state.reuseReferences.length && !$("#reference-files").files.length)
-        throw new Error("请先在下方上传商品图片，或从任务中心复用历史素材；仅填写补充说明不能分析图片。");
+        throw new Error("请先在上方上传商品图片，或从任务中心复用历史素材；仅填写补充说明不能分析图片。");
       button.textContent = "正在准备素材…";
       output.textContent = "正在上传并准备商品图片，请稍候。";
       const signature = materialSignature();
@@ -1562,7 +1567,7 @@ function bindPhaseControls() {
     }
   });
   $("#project-form").addEventListener("input", (event) => {
-    if (event.target.id === "analysis-confirmed") return;
+    if (event.target.id === "analysis-mode" || event.target.matches("[data-plan-title],[data-plan-direction]")) return;
     if (!state.analysis && $("#analysis-result").textContent && $("#analyze-materials").dataset.busy !== "true") {
       $("#analysis-result").textContent = "资料已更新，请点击“分析上传素材并规划图片”，按当前内容重新分析。";
     }

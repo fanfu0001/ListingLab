@@ -16,6 +16,7 @@ import {
   validateUserUploads,
 } from "./uploads.mjs";
 import { clientError } from "./errors.mjs";
+import {editAnalysisPlan} from './plan-edits.mjs';
 import { analysisPrice, recoverAnalysisCharges } from "./analysis-billing.mjs";
 import { generationOptions } from "./generation-options.mjs";
 import { visionConfig } from "./vision-config.mjs";
@@ -338,7 +339,7 @@ export async function bootstrap(db, user) {
     materialAnalysis: {
       credits: analysisPrice(),
       configured: visionConfig().configured,
-      required: process.env.MATERIAL_ANALYSIS_ENABLED === "true",
+      required: false,
     },
     generationConfigured:
       ["grsai", "openai"].includes(process.env.GENERATION_PROVIDER)
@@ -422,8 +423,7 @@ export async function createProject(db, user, input, options = {}) {
   const quickMode = Boolean(input.quickMode);
   let analysis;
   if (
-    (input.analysisId ||
-      (quickMode && process.env.MATERIAL_ANALYSIS_ENABLED === "true")) &&
+    input.analysisId &&
     ["grsai", "openai"].includes(provider)
   ) {
     if (!input.analysisId || input.confirmedPlan !== true)
@@ -441,6 +441,7 @@ export async function createProject(db, user, input, options = {}) {
       plan: jsonValue(record.plan, {}),
       upload_ids: jsonValue(record.upload_ids, []),
     };
+    analysis.plan=editAnalysisPlan(analysis.plan,input.analysisEdits);
     if (input.imageCount && Number(input.imageCount) !== analysis.plan.slots.length) throw clientError("生成张数与已确认方案不同，请按所选张数重新分析");
     if (quickMode && analysis.plan.slots.length !== 7) throw clientError("一键生图固定七张，请重新分析生成七图方案");
     if (!analysis.plan.ready)

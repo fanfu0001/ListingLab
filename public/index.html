@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="ListingLab 亚马逊视觉生成工作台" />
     <title>ListingLab · 亚马逊视觉工作台</title>
-    <link rel="stylesheet" href="/styles.css?v=35" />
+    <link rel="stylesheet" href="/styles.css?v=36" />
   </head>
   <body>
     <div class="loading-screen" id="loading-screen">
@@ -363,6 +363,15 @@
                     <h3>先告诉我们是什么产品</h3>
                     <p>信息越准确，产品外观和卖点越不容易跑偏。</p>
                   </div>
+                  <div class="upload-zone" id="product-upload-zone" tabindex="-1">
+                    <input id="reference-files" type="file" accept="image/png,image/jpeg,image/webp" multiple />
+                    <label for="reference-files">
+                      <span class="upload-icon">↥</span>
+                      <strong>上传真实产品图和参考图</strong>
+                      <small id="upload-note">支持 JPG、PNG、WEBP，建议 3–8 张</small>
+                    </label>
+                  </div>
+                  <section id="upload-reuse-anchor"></section>
                   <div class="form-grid two-cols">
                     <label class="field"><span>产品名称 <b>*</b></span><input id="product-name" name="productName" required placeholder="例如：户外折叠露营灯" /></label>
                     <label class="field"><span>目标站点</span><select id="marketplace" name="marketplace"><option>美国站</option><option>英国站</option><option>德国站</option><option>法国站</option><option>日本站</option></select></label>
@@ -392,14 +401,6 @@
                       <label class="field"><span>画布策略</span><select id="generation-mode"><option value="native">按交付尺寸选择生成画布</option><option value="economy">节省模式 · 最长边约 1024</option></select></label>
                     </div>
                     <p class="dimension-help">优先按目标比例和像素生成；画布尺寸不完全匹配时裁切适配，不再使用正方形补白。较大画布或较高质量会使用 VIP 通道，费用可能增加。</p>
-                  </div>
-                  <div class="upload-zone">
-                    <input id="reference-files" type="file" accept="image/png,image/jpeg,image/webp" multiple />
-                    <label for="reference-files">
-                      <span class="upload-icon">↥</span>
-                      <strong>上传真实产品图和参考图</strong>
-                      <small id="upload-note">支持 JPG、PNG、WEBP，建议 3–8 张</small>
-                    </label>
                   </div>
                   <div class="check-row">
                     <label><input type="checkbox" checked /><span>保持产品外观、颜色与结构一致</span></label>
@@ -516,6 +517,6 @@
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="/app.js?v=47"></script>
+    <script type="module" src="/app.js?v=48"></script>
   </body>
 </html>

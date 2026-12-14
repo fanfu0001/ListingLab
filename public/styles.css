@@ -713,6 +713,14 @@ button.project-row{width:100%;border-right:0;border-left:0;border-bottom:0;borde
 @media(max-width:800px) { .recharge-packs { grid-template-columns: 1fr; } }
 small { font-size: 14px; }
 .field input, .field select, .field textarea { font-size: 16px; }
+#product-upload-zone { margin: 0 0 24px; border-width: 2px; background: #fff9f4; scroll-margin-top: 28px; }
+#product-upload-zone.needs-upload, #product-upload-zone:focus-visible { outline: 3px solid #ff7a45; outline-offset: 5px; background: #fff0e5; }
+.analysis-choice { padding: 16px; background: white; border: 1px solid var(--line); border-radius: 12px; }
+.analysis-slot .field { margin-top: 14px; }
+.analysis-slot { min-width: 0; }
+.analysis-slot-number { flex-shrink: 0; white-space: nowrap; }
+.analysis-slot summary strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.analysis-slot input, .analysis-slot textarea { min-width: 0; }
 .button, .suggestion-actions button { font-size: 15px; }
 .panel-heading { flex-wrap: wrap; gap: 12px; }
 .job-card, .project-main, .provider-row, .ledger-row > div { min-width: 0; }

@@ -16,7 +16,7 @@ test("真实任务部分交付按张结算，重复结算不扣费，失败释�
   const db = await getDb();
   const user = (await db.query("SELECT * FROM users WHERE role='admin'")).rows[0];
   const initial = Number((await db.query("SELECT balance FROM wallets WHERE user_id=$1", [user.id])).rows[0].balance);
-  await assert.rejects(createProject(db, user, { quickMode: true, productName: "绕过分析", referenceUploadIds: [] }), /先分析素材/);
+  await assert.rejects(createProject(db, user, { quickMode: true, productName: "不使用分析", referenceUploadIds: [] }), /上传/);
   const created = await createProject(db, user, { productName: "测试商品", packId: "listing6", imageCount: 2, targetWidth: 1024, targetHeight: 1024 });
   const row = (await db.query("SELECT * FROM jobs WHERE id=$1", [created.job.id])).rows[0];
   const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: "white" } }).png().toBuffer();
@@ -63,15 +63,16 @@ test("真实任务部分交付按张结算，重复结算不扣费，失败释�
   const uploadId = uploaded.json().uploads[0].id;
   const analysisPlan = { ready: true, productName: "已识别商品", facts: [{ kind: "appearance", text: "白色", sources: [0] }], slots: [{ type: "main", title: "白底主图", direction: "展示外观", sources: [0] }, { type: "detail", title: "局部细节", direction: "展示边缘", sources: [0] }] };
   await db.query("INSERT INTO material_analyses (id,user_id,upload_ids,plan) VALUES ($1,$2,$3::jsonb,$4::jsonb)", ["ana_test", user.id, JSON.stringify([uploadId]), JSON.stringify(analysisPlan)]);
-  const plannedInput = { quickMode: false, imageCount: 2, analysisId: "ana_test", confirmedPlan: true, referenceUploadIds: [uploadId] };
+  const plannedInput = { quickMode: false, imageCount: 2, analysisId: "ana_test", confirmedPlan: true, referenceUploadIds: [uploadId],analysisEdits:[{title:"用户修改主图",direction:"白底仅展示红色款"},{title:"用户修改细节",direction:"保留可见端部形状"}] };
   await assert.rejects(createProject(db, { id: "other_user" }, plannedInput), /不存在/);
   const plannedJob = await createProject(db, user, plannedInput);
   assert.equal(plannedJob.job.imageCount, 2);
-  assert.deepEqual(plannedJob.job.quote.slots, ["白底主图", "局部细节"]);
+  assert.deepEqual(plannedJob.job.quote.slots, ["用户修改主图", "用户修改细节"]);
+  assert.equal(plannedJob.job.confirmedPlan.slots[0].direction,"白底仅展示红色款");
   await assert.rejects(createProject(db, user, plannedInput), /已使用/);
   const plannedRow = (await db.query("SELECT * FROM jobs WHERE id=$1", [plannedJob.job.id])).rows[0];
   await settleGeneration(db, plannedRow, [], "测试结束");
-  process.env.MATERIAL_ANALYSIS_ENABLED = "false";
+  // Even the legacy enabled flag must not force customers to adopt analysis.
   const direct = await createProject(db, user, { quickMode: true, productName: "直接套图", referenceUploadIds: [uploadId] });
   assert.equal(direct.job.imageCount, 7);
   assert.equal(direct.job.generationProvider, "grsai");
