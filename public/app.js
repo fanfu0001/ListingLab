@@ -879,7 +879,7 @@ function confirmGeneration(quotation, title) {
     const dialog = document.createElement("dialog");
     dialog.className = "generation-confirmation";
     const settings = quotation.generationSettings;
-    dialog.innerHTML = `<h2>确认生成任务</h2><p>${escapeHtml(title)}</p><dl><dt>张数</dt><dd>${quotation.imageCount} 张，逐张生成</dd><dt>交付尺寸</dt><dd>${quotation.dimensionPlan.finalSize} px</dd><dt>生成尺寸与质量</dt><dd>${settings.width} × ${settings.height} 像素 · ${{ low: "基础", medium: "标准", high: "精细" }[settings.quality] || settings.quality}</dd><dt>本次预留积分</dt><dd>${formatNumber(quotation.total)} 积分</dd><dt>预计等待</dt><dd>${escapeHtml(settings.waitEstimate)}</dd></dl><p class="muted">提交后先从可用积分中预留本次费用，完成后按成功张数扣除，未交付部分自动释放。预留不是额外收费。</p><p class="muted">${title.startsWith("仅重做") ? "本次重做单独计费；原任务已成功交付的费用不退回，原图片继续保留。" : "实际生图也会产生服务商费用，网站积分与服务商余额分别记账。"}</p><div class="confirmation-actions"><button type="button" data-cancel-generation>返回修改</button><button type="button" data-confirm-generation>确认并开始生成</button></div>`;
+    dialog.innerHTML = `<h2>确认生成任务</h2><p>${escapeHtml(title)}</p><dl><dt>张数</dt><dd>${quotation.imageCount} 张，逐张生成</dd><dt>交付尺寸</dt><dd>${quotation.dimensionPlan.finalSize} px</dd><dt>生成尺寸与质量</dt><dd>${settings.width} × ${settings.height} 像素 · ${{ low: "基础", medium: "标准", high: "精细" }[settings.quality] || settings.quality}</dd><dt>收费明细</dt><dd>${escapeHtml(quotation.pricingNote)}</dd><dt>本次预留积分</dt><dd>${formatNumber(quotation.total)} 积分</dd><dt>预计等待</dt><dd>${escapeHtml(settings.waitEstimate)}</dd></dl><p class="muted">提交后先从可用积分中预留本次费用，完成后按成功张数扣除，未交付部分自动释放。预留不是额外收费。</p><p class="muted">${title.startsWith("仅重做") ? "本次重做单独计费；原任务已成功交付的费用不退回，原图片继续保留。" : "实际生图也会产生服务商费用，网站积分与服务商余额分别记账。"}</p><div class="confirmation-actions"><button type="button" data-cancel-generation>返回修改</button><button type="button" data-confirm-generation>确认并开始生成</button></div>`;
     let accepted = false;
     dialog
       .querySelector("[data-cancel-generation]")
@@ -1222,7 +1222,7 @@ async function loadRechargePacks() {
   box.dataset.user=state.data.account.id;
   try {
     const data=await api('/api/recharge/packs');
-    box.innerHTML=data.packs.map(pack=>`<article class="recharge-pack"><span>充值套餐</span><strong>¥${pack.yuan}<small>元</small></strong><p>${formatNumber(pack.credits)} <span>积分</span></p><button type="button" class="button" data-pack="${pack.id}" ${data.enabled?'':'disabled'}>${data.enabled?'模拟充值 · 立即到账':'当前环境未开放充值'}</button></article>`).join('');
+    box.innerHTML=data.packs.map(pack=>`<article class="recharge-pack"><span>充值套餐</span><strong>¥${pack.yuan}<small>元</small></strong><p>${formatNumber(pack.credits)} <span>积分</span></p><small>约可生成 ${Math.floor(pack.credits/30)} 张基础图，或 ${Math.floor(pack.credits/80)} 张高清图${pack.credits>Math.round(pack.yuan*100)?` · 含赠送 ${Math.round(pack.credits-pack.yuan*100)} 积分`:""}</small><button type="button" class="button" data-pack="${pack.id}" ${data.enabled?'':'disabled'}>${data.enabled?'模拟充值 · 立即到账':'当前环境未开放充值'}</button></article>`).join('');
     box.querySelectorAll('[data-pack]').forEach(button=>button.addEventListener('click',async()=>{
       if(button.disabled)return;
       button.disabled=true;

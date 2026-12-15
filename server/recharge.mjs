@@ -1,9 +1,9 @@
 import {createId} from './db.mjs';
 import {clientError} from './errors.mjs';
 export const RECHARGE_PACKS=[
- {id:'starter',yuan:10,credits:1000},
- {id:'regular',yuan:50,credits:5000},
- {id:'plus',yuan:100,credits:10000},
+ {id:'starter',yuan:19.9,credits:1990},
+ {id:'regular',yuan:99,credits:10000},
+ {id:'plus',yuan:299,credits:33000},
 ];
 export const simulatedRechargeEnabled=()=>process.env.NODE_ENV!=='production'&&process.env.SIMULATED_RECHARGE!=='false';
 export async function simulateRecharge(db,user,input) {

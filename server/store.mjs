@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import {retailPrice} from './pricing.mjs';
 import {
   calculateQuote,
   getRuntimeModels,
@@ -125,24 +126,18 @@ function buildQuote(input, modelIds = selectBackendModelIds()) {
     { ...input, imageCount: baseQuote.imageCount },
     dimensionPlan,
   );
-  const qualityFactor = { low: 1, medium: 2, high: 4 }[settings.quality];
-  const sizeFactor = Math.max(
-    1,
-    (settings.width * settings.height) / (1024 * 1024),
-  );
-  const total =
-    ["grsai", "openai"].includes(process.env.GENERATION_PROVIDER)
-      ? Math.ceil(baseQuote.total * qualityFactor * sizeFactor)
-      : baseQuote.total;
+  const pricing=retailPrice(settings,baseQuote.imageCount);
+  const total=pricing.total;
   return {
     ...baseQuote,
+    ...pricing,
     total,
     subtotal: total,
     discount: 0,
     generationSettings: settings,
     dimensionPlan,
     pricingNote:
-      "网站内测积分报价，按画布及质量估算；不是供应商账单，实际用量以返回记录为准。",
+      `${pricing.priceTier} ${pricing.unitCredits} 积分 × ${baseQuote.imageCount} 张＝${total} 积分，约 ¥${pricing.retailYuan.toFixed(2)}（1 元＝100 积分；赠送积分另计）。`,
   };
 }
 

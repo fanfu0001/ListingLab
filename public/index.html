@@ -494,10 +494,10 @@
               <div><p>当前可用积分</p><strong id="credit-balance">—</strong><span>积分不设有效期 · 失败自动退回</span></div>
               <button class="button button-light" type="button" id="recharge-button">充值积分</button>
             </div>
-            <section class="panel recharge-panel" id="recharge-panel"><div class="panel-heading"><div><p class="eyebrow">RECHARGE</p><h3>选择充值套餐</h3></div><span class="status-badge">内测模拟</span></div><p class="muted">以下为内测示例价格。点击即可增加网站积分，不会扣款，不会唤起微信或支付宝；生成图片仍消耗后台服务商余额。</p><div id="recharge-packs" class="recharge-packs"></div><p id="recharge-status" role="status"></p></section>
+            <section class="panel recharge-panel" id="recharge-panel"><div class="panel-heading"><div><p class="eyebrow">RECHARGE</p><h3>选择充值套餐</h3></div><span class="status-badge">内测模拟</span></div><p class="muted">1 元＝100 积分；基础图 30 积分/张，高清图 80 积分/张，素材分析 10 积分/次。购买积分不设有效期、不自动续费。当前为内测模拟充值。点击即可增加网站积分，不会扣款，不会唤起微信或支付宝；生成图片仍消耗后台服务商余额。</p><div id="recharge-packs" class="recharge-packs"></div><p id="recharge-status" role="status"></p></section>
             <div class="content-grid credits-grid">
               <section class="panel"><div class="panel-heading"><div><p class="eyebrow">LEDGER</p><h3>积分明细</h3></div></div><div class="ledger-list" id="ledger-list"></div></section>
-              <aside class="panel billing-note"><p class="eyebrow">PRICING LOGIC</p><h3>价格透明，不用猜</h3><ul><li>积分按用户选择的图片张数计算</li><li>生成前明确显示预计扣除</li><li>成功结果才会结算</li><li>接口失败不会扣除积分</li></ul></aside>
+              <aside class="panel billing-note"><p class="eyebrow">PRICING LOGIC</p><h3>价格透明，不用猜</h3><ul><li>基础图：30 积分/张，约 0.30 元</li><li>高清图：80 积分/张，约 0.80 元</li><li>素材分析：10 积分/次，恢复已有分析免费</li><li>赠送积分不参与人民币折算；生成前展示单价、张数和总价</li><li>生成前明确显示预计扣除</li><li>成功结果才会结算</li><li>接口失败不会扣除积分</li></ul></aside>
             </div>
           </section>
 
@@ -521,6 +521,6 @@
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="/app.js?v=59"></script>
+    <script type="module" src="/app.js?v=61"></script>
   </body>
 </html>

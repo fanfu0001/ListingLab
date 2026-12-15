@@ -12,8 +12,9 @@ test('模拟充值按服务器套餐到账，重复并发不多加，保留预�
  await db.query('UPDATE wallets SET frozen=100 WHERE user_id=$1',[user.id]);
  const input={packId:'starter',requestKey:'recharge-test-123456',credits:999999};
  const [a,b]=await Promise.all([simulateRecharge(db,user,input),simulateRecharge(db,user,input)]);
- assert.equal(a.order.id,b.order.id);assert.equal((await wallet()).balance,Number(initial.balance)+1000);assert.equal((await wallet()).frozen,100);
+ assert.equal(a.order.id,b.order.id);assert.equal((await wallet()).balance,Number(initial.balance)+1990);assert.equal((await wallet()).frozen,100);
  assert.equal((await db.query('SELECT * FROM recharge_orders')).rows.length,1);
+ assert.equal(Number(a.order.yuan),19.9);
  await assert.rejects(simulateRecharge(db,user,{...input,packId:'plus'}),/不同/);
  await assert.rejects(simulateRecharge(db,user,{...input,packId:'invalid'}),/套餐/);
  process.env.NODE_ENV='production';
@@ -25,7 +26,7 @@ test('模拟充值按服务器套餐到账，重复并发不多加，保留预�
  const cookie='listinglab_session='+session.token;
  assert.equal((await app.inject({method:'POST',url:'/api/recharge/simulate',headers:{cookie},payload:input})).statusCode,403);
  assert.equal((await app.inject({method:'POST',url:'/api/recharge/simulate',headers:{cookie,'x-csrf-token':session.csrfToken},payload:input})).statusCode,200);
- assert.equal((await wallet()).balance,Number(initial.balance)+1000);
+ assert.equal((await wallet()).balance,Number(initial.balance)+1990);
  await app.close();
  await db.close();
 });

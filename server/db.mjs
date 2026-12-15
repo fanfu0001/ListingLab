@@ -78,12 +78,13 @@ export async function migrateDatabase(db) {
       user_id TEXT NOT NULL REFERENCES users(id),
       request_key TEXT NOT NULL,
       pack_id TEXT NOT NULL,
-      yuan INTEGER NOT NULL,
+      yuan NUMERIC(12,2) NOT NULL,
       credits INTEGER NOT NULL,
       mode TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE(user_id,request_key)
     );
+    ALTER TABLE recharge_orders ALTER COLUMN yuan TYPE NUMERIC(12,2);
     CREATE TABLE IF NOT EXISTS credit_ledger (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
