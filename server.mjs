@@ -286,6 +286,13 @@ export async function buildApp() {
     async (request) =>
       paidAnalysis(db, request.auth.user, request.body || {}, () => analyzeMaterials(db, request.auth.user, request.body || {})),
   );
+  app.get('/api/deleted-jobs',{preHandler:authenticate},async request=>({jobs:(await db.query("SELECT id,product_name,deleted_at FROM jobs WHERE user_id=$1 AND deleted_at IS NOT NULL ORDER BY deleted_at DESC",[request.auth.user.id])).rows}));
+  app.post('/api/jobs/:id/visibility',{preHandler:[authenticate,csrfGuard]},async request=>{
+    const restore=request.body?.restore===true;
+    const row=(await db.query("UPDATE jobs SET deleted_at=CASE WHEN $3 THEN NULL ELSE NOW() END WHERE id=$1 AND user_id=$2 AND settled=TRUE RETURNING id",[request.params.id,request.auth.user.id,restore])).rows[0];
+    if(!row)throw httpError(400,'任务不存在或尚未结束，不能删除');
+    return {ok:true};
+  });
   app.get("/api/jobs/:id", { preHandler: authenticate }, async (request) => {
     const job = await getJob(db, request.auth.user, request.params.id);
     if (!job) throw httpError(404, "任务不存在");

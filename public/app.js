@@ -1065,6 +1065,21 @@ function renderTasks() {
 }
 
 function bindJobList() {
+  $('#deleted-jobs').addEventListener('click',async()=>{
+    try{
+      const data=await api('/api/deleted-jobs');
+      const dialog=document.createElement('dialog');dialog.className='generation-confirmation';
+      dialog.innerHTML=`<h2>任务回收站</h2><p class="muted">恢复后重新显示任务与图片，积分不变。</p>${data.jobs.map(job=>`<p>${escapeHtml(job.product_name)} <button type="button" data-restore-job="${escapeHtml(job.id)}">恢复</button></p>`).join('')||'<p>暂无已删除记录</p>'}<button type="button" data-close-trash>关闭</button>`;
+      document.body.append(dialog);dialog.showModal();
+      dialog.querySelector('[data-close-trash]').onclick=()=>dialog.remove();
+      dialog.addEventListener('click',async event=>{
+        const button=event.target.closest('[data-restore-job]');if(!button)return;
+        button.disabled=true;
+        try{await api(`/api/jobs/${button.dataset.restoreJob}/visibility`,{method:'POST',body:JSON.stringify({restore:true})});dialog.remove();state.data=await api('/api/bootstrap');renderAll();renderTasks();showToast('任务已恢复');}catch(error){button.disabled=false;showToast(error.message);}
+      });
+    }catch(error){showToast(error.message);}
+  });
+
   $("#recent-projects").addEventListener("click", async (event) => {
     const project = event.target.closest("[data-project-id]");
     if (!project) return;
@@ -1155,7 +1170,7 @@ function renderJobDetail(job) {
     ${job.settled && job.errorMessage ? `<p class="muted">失败原因：${escapeHtml(readableGenerationError(job.errorMessage))}</p><p class="muted">本次已退回 ${formatNumber(job.generationAttempts?.at(-1)?.released ?? Math.max(0,(job.reservedCredits||job.quote.total)-(job.chargedCredits||0)))} 积分到可用余额（解除冻结）。成功交付部分按记录扣分。</p>` : ""}
     ${renderGenerationAttempts(job)}
     <section id="image-comparison"></section>
-    <div class="task-actions"><button type="button" id="reuse-project" class="button button-small">复用资料与素材</button>${!job.settled ? '<button type="button" id="cancel-task" class="button button-small">取消未提交的排队任务</button>' : ""}</div>
+    <div class="task-actions">${job.settled?'<button type="button" id="delete-job" class="button button-small">删除记录</button>':""}<button type="button" id="reuse-project" class="button button-small">复用资料与素材</button>${!job.settled ? '<button type="button" id="cancel-task" class="button button-small">取消未提交的排队任务</button>' : ""}</div>
     ${job.settled && job.results.length < job.imageCount && ["grsai","openai"].includes(job.generationProvider) ? `<div class="task-actions"><button type="button" id="retry-failed-images" class="button">继续生成失败图片（${job.imageCount-job.results.length} 张）</button><p class="muted">仅补未交付图位，已成功图片保留；提交前确认积分。</p></div>` : ""}
     ${renderReadableProject(job)}
     ${job.settled && ["grsai", "openai"].includes(job.generationProvider) ? `<div class="redo-controls"><label>重做图位 <select id="redo-slot">${job.quote.slots.map((slot, i) => `<option value="${i}">${i + 1}. ${escapeHtml(slot)}</option>`).join("")}</select></label><button type="button" id="redo-image" class="button button-small">查看单张费用并重做</button><p class="muted">仅为所选图位新建任务并单独收费；原任务费用不退回，原图片全部保留。</p></div>` : ""}
@@ -1910,6 +1925,15 @@ function bindTaskActions(job) {
     showToast("已复用资料、素材及可用的分析方案，请核对后确认");
     } catch (error) { showToast(error.message); }
     finally { button.disabled = false; }
+  });
+  $("#delete-job")?.addEventListener("click",async()=>{
+    if(!window.confirm('删除这条任务记录？可在回收站恢复，积分流水保留，删除不会退还已消费积分。'))return;
+    try{
+      await api(`/api/jobs/${job.id}/visibility`,{method:'POST',body:'{}'});
+      state.currentJobId=null;history.replaceState(null,'','#tasks');
+      state.data=await api('/api/bootstrap');renderAll();renderTasks();
+      showToast('记录已移入回收站');
+    }catch(error){showToast(error.message);}
   });
   $("#cancel-task")?.addEventListener("click", async () => {
     try {

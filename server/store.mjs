@@ -295,11 +295,11 @@ export async function bootstrap(db, user) {
         user.id,
       ]),
       db.query(
-        "SELECT * FROM projects WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100",
+        "SELECT * FROM projects WHERE user_id = $1 AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.project_id=projects.id AND j.deleted_at IS NOT NULL) ORDER BY created_at DESC LIMIT 100",
         [user.id],
       ),
       db.query(
-        "SELECT * FROM jobs WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100",
+        "SELECT * FROM jobs WHERE user_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 100",
         [user.id],
       ),
       db.query(
