@@ -163,9 +163,11 @@ export async function migrateDatabase(db) {
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS attempt_base_count INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS attempt_target_count INTEGER;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS retry_request_key TEXT;
+    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS last_submitted_at TIMESTAMPTZ;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS lease_owner TEXT;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
+    UPDATE jobs SET last_submitted_at=COALESCE(started_at,completed_at,created_at) WHERE last_submitted_at IS NULL AND retry_request_key IS NOT NULL;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS lease_until TIMESTAMPTZ;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
     CREATE UNIQUE INDEX IF NOT EXISTS idx_job_request_key ON jobs(user_id,request_key);

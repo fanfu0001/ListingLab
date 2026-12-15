@@ -109,6 +109,8 @@ function mapJob(row) {
             )
           : result.url,
     })),
+    lastSubmittedAt:iso(row.last_submitted_at||row.created_at),
+    isRetry:Boolean(row.retry_request_key),
     createdAt: iso(row.created_at),
   };
 }
@@ -299,7 +301,7 @@ export async function bootstrap(db, user) {
         [user.id],
       ),
       db.query(
-        "SELECT * FROM jobs WHERE user_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 100",
+        "SELECT * FROM jobs WHERE user_id = $1 AND deleted_at IS NULL ORDER BY COALESCE(last_submitted_at,created_at) DESC,id DESC LIMIT 100",
         [user.id],
       ),
       db.query(

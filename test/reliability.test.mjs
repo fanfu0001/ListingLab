@@ -246,6 +246,8 @@ test("中间图失败仍保留后续成功图，下载索引和ZIP正确，找�
   assert.equal(missingQuote.imageCount,1);
   const retryJob=await redoTask(db,user,a.job.id,{retryFailed:true,requestKey:"retry-missing-request-001"},true);
   assert.equal(retryJob.job.id,a.job.id);
+  assert.equal(retryJob.job.isRetry,true);
+  assert.ok(new Date(retryJob.job.lastSubmittedAt)>=new Date(retryJob.job.createdAt));
   assert.equal(retryJob.job.imageCount,3);
   assert.equal(retryJob.job.results.length,2);
   assert.equal(retryJob.job.generationAttempts.length,1);

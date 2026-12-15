@@ -1036,12 +1036,12 @@ function renderJobs() {
     list.innerHTML = `<div class="empty-state"><span>＋</span><h3>还没有生成任务</h3><p>从“新建项目”开始创建第一套图片。</p></div>`;
     return;
   }
-  list.innerHTML = [...state.data.jobs].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)||b.id.localeCompare(a.id))
+  list.innerHTML = [...state.data.jobs].sort((a,b)=>new Date(b.lastSubmittedAt||b.createdAt)-new Date(a.lastSubmittedAt||a.createdAt)||b.id.localeCompare(a.id))
     .map(
       (job) => `
     <div class="job-row ${state.currentJobId === job.id ? "is-active" : ""}"><button class="job-open" data-job-id="${job.id}" type="button">
       <header><strong>${escapeHtml(job.productName)}</strong></header>
-      <p class="job-meta"><span>${job.quote.imageCount} 张 · ${formatDate(job.createdAt)}</span><span class="status-badge ${job.status}">${statusCopy[job.status] || job.statusLabel}</span></p>
+      <p class="job-meta"><span>${job.quote.imageCount} 张 · ${job.isRetry?"补图 ":""}${formatDate(job.lastSubmittedAt||job.createdAt)}</span><span class="status-badge ${job.status}">${statusCopy[job.status] || job.statusLabel}</span></p>
     </button><button class="job-menu-toggle" type="button" data-task-menu="${job.id}" aria-label="任务操作：${escapeHtml(job.productName)}" aria-expanded="${taskMenuId===job.id}">⋯</button>${taskMenuId===job.id?`<div class="job-menu"><button type="button" data-delete-job="${job.id}" ${!job.settled&&job.status!=="queued"?'disabled title="正在运行，不能删除"':''}>删除任务</button></div>`:""}</div>
   `,
     )
