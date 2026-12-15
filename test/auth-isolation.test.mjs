@@ -161,11 +161,14 @@ test("注册、登录、用户隔离、CSRF 和管理员权限", async (t) => {
   assert.ok(adminBootstrap.payload.admin.metrics.users >= 3);
   assert.equal((await admin.request("GET", "/api/admin/overview")).status, 200);
 
-  assert.equal((await userA.request('POST',`/api/jobs/${jobId}/visibility`,{})).status,400);
+  assert.equal((await userA.request('POST',`/api/jobs/${jobId}/visibility`,{})).status,200);
+  assert.equal((await userA.request('POST',`/api/jobs/${jobId}/visibility`,{restore:true})).status,200);
   const {getDb}=await import('../server/db.mjs');
   const taskDb=await getDb();
+  await taskDb.query("UPDATE jobs SET settled=FALSE,status='generating' WHERE id=$1",[jobId]);
+  assert.equal((await userA.request('POST',`/api/jobs/${jobId}/visibility`,{})).status,409);
   await taskDb.query("UPDATE jobs SET settled=TRUE,status='failed' WHERE id=$1",[jobId]);
-  assert.equal((await userB.request('POST',`/api/jobs/${jobId}/visibility`,{})).status,400);
+  assert.equal((await userB.request('POST',`/api/jobs/${jobId}/visibility`,{})).status,404);
   assert.equal((await userA.request('POST',`/api/jobs/${jobId}/visibility`,{})).status,200);
   assert.equal((await userA.request('GET','/api/bootstrap')).payload.jobs.some(j=>j.id===jobId),false);
   assert.equal((await userA.request('GET','/api/deleted-jobs')).payload.jobs.some(j=>j.id===jobId),true);

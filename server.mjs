@@ -289,6 +289,14 @@ export async function buildApp() {
   app.get('/api/deleted-jobs',{preHandler:authenticate},async request=>({jobs:(await db.query("SELECT id,product_name,deleted_at FROM jobs WHERE user_id=$1 AND deleted_at IS NOT NULL ORDER BY deleted_at DESC",[request.auth.user.id])).rows}));
   app.post('/api/jobs/:id/visibility',{preHandler:[authenticate,csrfGuard]},async request=>{
     const restore=request.body?.restore===true;
+    if(!restore){
+      const job=(await db.query("SELECT status,settled FROM jobs WHERE id=$1 AND user_id=$2",[request.params.id,request.auth.user.id])).rows[0];
+      if(!job)throw httpError(404,"任务不存在");
+      if(!job.settled){
+        if(job.status!=="queued")throw httpError(409,"任务正在运行，不能删除");
+        await cancelQueued(db,request.auth.user,request.params.id);
+      }
+    }
     const row=(await db.query("UPDATE jobs SET deleted_at=CASE WHEN $3 THEN NULL ELSE NOW() END WHERE id=$1 AND user_id=$2 AND settled=TRUE RETURNING id",[request.params.id,request.auth.user.id,restore])).rows[0];
     if(!row)throw httpError(400,'任务不存在或尚未结束，不能删除');
     return {ok:true};
@@ -643,6 +651,7 @@ export async function buildApp() {
     root: publicDir,
     prefix: "/",
     cacheControl: false,
+    setHeaders(res,filePath){if(/\.(html|js|css)$/.test(filePath))res.header("Cache-Control","no-store");},
     wildcard: true,
   });
 

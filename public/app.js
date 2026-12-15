@@ -1035,7 +1035,7 @@ function renderJobs() {
     list.innerHTML = `<div class="empty-state"><span>＋</span><h3>还没有生成任务</h3><p>从“新建项目”开始创建第一套图片。</p></div>`;
     return;
   }
-  list.innerHTML = state.data.jobs
+  list.innerHTML = [...state.data.jobs].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)||b.id.localeCompare(a.id))
     .map(
       (job) => `
     <button class="job-row ${state.currentJobId === job.id ? "is-active" : ""}" data-job-id="${job.id}" type="button">
@@ -1159,6 +1159,7 @@ function renderJobDetail(job) {
 
   $("#job-detail").innerHTML = `
     <div class="panel-heading"><div><p class="eyebrow">${escapeHtml(job.id)}</p><h3>${escapeHtml(job.productName)}</h3></div><span class="muted">${escapeHtml(pack?.name || job.packId)}</span></div>
+    <div class="task-actions">${job.settled||job.status==="queued"?'<button type="button" id="delete-job" class="button button-small">删除记录</button>':'<span class="muted">正在运行，暂不能删除</span>'}</div>
     <div class="progress-card">
       <div class="progress-head"><strong>${escapeHtml(job.statusLabel || statusCopy[job.status])}</strong><span>${job.progress}%</span></div>
       <div class="progress-bar"><i style="width:${job.progress}%"></i></div>
@@ -1167,10 +1168,10 @@ function renderJobDetail(job) {
       ${["grsai", "openai"].includes(job.generationProvider) ? `<p class="muted">${escapeHtml(job.generationSettings?.note || "旧版任务：1024×1024、low 生成后适配")}</p><p class="muted">${escapeHtml(job.generationSettings?.waitEstimate || "")}</p>` : dimensions?.note ? `<p class="muted">${escapeHtml(dimensions.note)}</p>` : ""}
     </div>
     ${job.results?.some((result) => result.sizeMatched === false) ? `<p class="generation-size-warning">服务商返回像素与请求画布不同，系统已适配交付尺寸。请展开生成记录核对实际像素，并检查构图和清晰度。</p>` : ""}
-    ${job.settled && job.errorMessage ? `<p class="muted">失败原因：${escapeHtml(readableGenerationError(job.errorMessage))}</p><p class="muted">本次已退回 ${formatNumber(job.generationAttempts?.at(-1)?.released ?? Math.max(0,(job.reservedCredits||job.quote.total)-(job.chargedCredits||0)))} 积分到可用余额（解除冻结）。成功交付部分按记录扣分。</p>` : ""}
+    ${job.settled && job.errorMessage ? `<p class="generation-size-warning"><strong>生成失败原因：</strong>${escapeHtml(readableGenerationError(job.errorMessage))}</p><p class="generation-size-warning">本次已退回 ${formatNumber(job.generationAttempts?.at(-1)?.released ?? Math.max(0,(job.reservedCredits||job.quote.total)-(job.chargedCredits||0)))} 积分到可用余额（解除冻结）。成功交付部分按记录扣分。</p>` : ""}
     ${renderGenerationAttempts(job)}
     <section id="image-comparison"></section>
-    <div class="task-actions">${job.settled?'<button type="button" id="delete-job" class="button button-small">删除记录</button>':""}<button type="button" id="reuse-project" class="button button-small">复用资料与素材</button>${!job.settled ? '<button type="button" id="cancel-task" class="button button-small">取消未提交的排队任务</button>' : ""}</div>
+    <div class="task-actions"><button type="button" id="reuse-project" class="button button-small">复用资料与素材</button>${!job.settled ? '<button type="button" id="cancel-task" class="button button-small">取消未提交的排队任务</button>' : ""}</div>
     ${job.settled && job.results.length < job.imageCount && ["grsai","openai"].includes(job.generationProvider) ? `<div class="task-actions"><button type="button" id="retry-failed-images" class="button">继续生成失败图片（${job.imageCount-job.results.length} 张）</button><p class="muted">仅补未交付图位，已成功图片保留；提交前确认积分。</p></div>` : ""}
     ${renderReadableProject(job)}
     ${job.settled && ["grsai", "openai"].includes(job.generationProvider) ? `<div class="redo-controls"><label>重做图位 <select id="redo-slot">${job.quote.slots.map((slot, i) => `<option value="${i}">${i + 1}. ${escapeHtml(slot)}</option>`).join("")}</select></label><button type="button" id="redo-image" class="button button-small">查看单张费用并重做</button><p class="muted">仅为所选图位新建任务并单独收费；原任务费用不退回，原图片全部保留。</p></div>` : ""}
@@ -1927,7 +1928,7 @@ function bindTaskActions(job) {
     finally { button.disabled = false; }
   });
   $("#delete-job")?.addEventListener("click",async()=>{
-    if(!window.confirm('删除这条任务记录？可在回收站恢复，积分流水保留，删除不会退还已消费积分。'))return;
+    if(!window.confirm('删除这条任务记录？排队任务会取消并释放预留积分。记录可在回收站恢复，已消费积分不受影响。'))return;
     try{
       await api(`/api/jobs/${job.id}/visibility`,{method:'POST',body:'{}'});
       state.currentJobId=null;history.replaceState(null,'','#tasks');
