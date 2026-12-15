@@ -12,6 +12,7 @@ import { resolveUploadPath } from "./uploads.mjs";
 import { createId } from "./db.mjs";
 import { buildSlotPrompt } from "./prompt.mjs";
 import { openAIClient, openAIOperationId } from "./providers/openai-queue.mjs";
+import { imageConcurrency } from "./generation-options.mjs";
 import { dailyImageLimit, generationUsage } from "./readiness.mjs";
 
 export const resultRoot = path.resolve(
@@ -356,7 +357,7 @@ export async function processGeneration(
           : "pending",
       ],
     );
-  for (let i = 0; i < slots.length; i++) {
+  const processSlot=async(i)=>{
     if (row.lease_owner) {
       const lease = (
         await db.query("SELECT lease_owner,lease_until FROM jobs WHERE id=$1", [
@@ -381,8 +382,8 @@ export async function processGeneration(
       task.state === "unknown" ||
       task.state === "cancelled"
     )
-      continue;
-    if (recovery && task.state === "pending") continue;
+      return;
+    if (recovery && task.state === "pending") return;
     await db.query("UPDATE jobs SET status_label=$1 WHERE id=$2", [
       `正在处理 ${i + 1}/${slots.length}：${slots[i]}`,
       row.id,
@@ -396,14 +397,14 @@ export async function processGeneration(
           task.state = "download_pending";
         } catch {
           await patchTask(db,row.id,i,"unknown",{id,error:"OpenAI同步请求中断且无本地响应；无法自动查询供应商，不会重发。请核对API用量。"});
-          continue;
+          return;
         }
       } else {
       await patchTask(db, row.id, i, "unknown", {
         error:
           "提交期间服务中断且未保存供应商编号，不能自动重发；请管理员核对供应商后台并补录编号。",
       });
-      continue;
+      return;
       }
     }
     if (task.state === "pending") {
@@ -412,7 +413,7 @@ export async function processGeneration(
         request = await buildRequest(db, row, i);
       } catch (error) {
         await patchTask(db, row.id, i, "failed", { error: error.message });
-        continue;
+        return;
       }
       const claim = await db.transaction(async tx => {
         await tx.query('SELECT id FROM queue_control WHERE id=1 FOR UPDATE');
@@ -425,7 +426,7 @@ export async function processGeneration(
       });
       if(claim.quotaExceeded) {
         await patchTask(db,row.id,i,'failed',{error:'达到本日生图调用上限，未提交供应商；未交付部分不扣积分。'});
-        continue;
+        return;
       }
       if (!claim.rows.length) return { waiting: true };
       if(row.generation_provider==='openai') await db.query('UPDATE supplier_tasks SET supplier_id=$1 WHERE job_id=$2 AND slot_index=$3',[request.operationId,row.id,i]);
@@ -444,7 +445,7 @@ export async function processGeneration(
             error:
               accepted.error || accepted.failure_reason || "供应商生成失败",
           });
-          continue;
+          return;
         }
       } catch (error) {
         await patchTask(
@@ -454,7 +455,7 @@ export async function processGeneration(
           error.definitive ? "failed" : "unknown",
           { error: error.message },
         );
-        continue;
+        return;
       }
     }
     task = (
@@ -478,7 +479,7 @@ export async function processGeneration(
             error:
               response.error || response.failure_reason || "供应商生成失败",
           });
-          continue;
+          return;
         } else {
           if (
             Date.now() -
@@ -489,7 +490,7 @@ export async function processGeneration(
               error: "供应商超过35分钟未完成；已停止等待，不自动重复生成",
             });
           else return { waiting: true };
-          continue;
+          return;
         }
       } catch (error) {
         await db.query(
@@ -504,7 +505,7 @@ export async function processGeneration(
           await patchTask(db, row.id, i, "unknown", {
             error: "查询长时间失败；编号已保留，可由管理员继续查询",
           });
-          continue;
+          return;
         }
         return { waiting: true };
       }
@@ -529,6 +530,19 @@ export async function processGeneration(
         });
       }
     }
+  };
+  const parallel=imageConcurrency();
+  for(;;){
+    const tasks=(await db.query("SELECT slot_index,state FROM supplier_tasks WHERE job_id=$1 ORDER BY slot_index",[row.id])).rows;
+    const active=tasks.filter(t=>['submitting','running','download_pending'].includes(t.state));
+    const pending=recovery?[]:tasks.filter(t=>t.state==='pending').slice(0,Math.max(0,parallel-active.length));
+    const selected=[...active,...pending];
+    if(!selected.length)break;
+    const outcomes=await Promise.all(selected.map(t=>processSlot(t.slot_index)));
+    if(outcomes.some(o=>o?.lostLease))return {lostLease:true};
+    const outstanding=(await db.query("SELECT COUNT(*)::int AS n FROM supplier_tasks WHERE job_id=$1 AND state IN ('submitting','running','download_pending')",[row.id])).rows[0].n;
+    if(Number(outstanding))return {waiting:true};
+    if(recovery)break;
   }
   const current = (await db.query("SELECT * FROM jobs WHERE id=$1", [row.id]))
     .rows[0];
@@ -621,7 +635,7 @@ export async function startGenerationWorker(db) {
       const outcome = await processGeneration(db, row);
       if (outcome?.waiting)
         await db.query(
-          "UPDATE jobs SET status='waiting',status_label='等待供应商或重试下载',next_attempt_at=NOW()+INTERVAL '8 seconds' WHERE id=$1 AND settled=FALSE AND lease_owner=$2",
+          "UPDATE jobs SET status='waiting',status_label='生成中 · '||(SELECT COUNT(*) FROM supplier_tasks t WHERE t.job_id=jobs.id AND t.state IN ('submitting','running','download_pending'))||' 张处理中 · '||jsonb_array_length(results)||'/'||image_count||' 已完成',next_attempt_at=NOW()+INTERVAL '8 seconds' WHERE id=$1 AND settled=FALSE AND lease_owner=$2",
           [row.id, owner],
         );
     } catch (error) {

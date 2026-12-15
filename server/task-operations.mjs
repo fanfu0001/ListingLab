@@ -2,7 +2,7 @@ import { createId, writeAudit } from "./db.mjs";
 import { clientError } from "./errors.mjs";
 import { getJob, quote, createProject } from "./store.mjs";
 import { processGeneration, settleGeneration } from "./generation-worker.mjs";
-import { modelComparisonEnabled } from "./generation-options.mjs";
+import { modelComparisonEnabled,imageConcurrency } from "./generation-options.mjs";
 const json = (v) => (typeof v === "string" ? JSON.parse(v) : v);
 export async function queueOverview(db) {
   const control = (await db.query("SELECT * FROM queue_control WHERE id=1"))
@@ -18,7 +18,7 @@ export async function queueOverview(db) {
     )
   ).rows;
   return {
-    control,
+    control:{...control,imageConcurrency:imageConcurrency()},
     jobs: jobs.map((j) => ({
       ...j,
       tasks: tasks.filter((t) => t.job_id === j.id),

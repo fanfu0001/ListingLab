@@ -2,6 +2,8 @@ import { clientError } from "./errors.mjs";
 export const TEST_IMAGE_MODELS=['gpt-image-2-vip','gpt-image-2.6-flare','gpt-image-2.6-sunburst'];
 export function modelComparisonEnabled(env=process.env){return env.ENABLE_IMAGE_MODEL_COMPARISON==='true'&&env.GENERATION_PROVIDER==='grsai';}
 
+export function imageConcurrency(env=process.env){const n=Number(env.GENERATION_IMAGE_CONCURRENCY);return Number.isFinite(n)&&n>0?Math.min(7,Math.max(1,Math.floor(n))):3;}
+
 export function generationOptions(input, dimensions, env = process.env) {
   const quality = input.quality || "low";
   if (!["low", "medium", "high"].includes(quality)) throw clientError("图片质量只能选择 low、medium 或 high");
@@ -25,11 +27,14 @@ export function generationOptions(input, dimensions, env = process.env) {
     model=input.testModel;
   }
   const count = Math.max(1, Number(input.imageCount) || 1);
+  const parallel=Math.min(count,imageConcurrency(env));
+  const waves=Math.ceil(count/parallel);
   return {
+    imageConcurrency:parallel,
     provider, model, quality, mode, size: `${width}x${height}`, width, height,
     targetWidth: dimensions.targetWidth, targetHeight: dimensions.targetHeight,
     requiresResize: width !== dimensions.targetWidth || height !== dimensions.targetHeight,
     note: `${model} · ${width}×${height} · ${quality}${width !== dimensions.targetWidth || height !== dimensions.targetHeight ? `，生成后裁切适配 ${dimensions.targetWidth}×${dimensions.targetHeight}` : "，按交付尺寸生成"}`,
-    waitEstimate: `约 ${count}–${count * (quality === "high" ? 8 : 5)} 分钟（逐张生成，排队另计，非承诺时间）`
+    waitEstimate: `约 ${waves}–${waves * (quality === "high" ? 8 : 5)} 分钟（最多 ${parallel} 张并行，供应商排队另计，非承诺时间）`
   };
 }

@@ -1,3 +1,4 @@
+process.env.GENERATION_IMAGE_CONCURRENCY="1";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';

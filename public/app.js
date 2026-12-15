@@ -886,7 +886,7 @@ function confirmGeneration(quotation, title) {
     const dialog = document.createElement("dialog");
     dialog.className = "generation-confirmation";
     const settings = quotation.generationSettings;
-    dialog.innerHTML = `<h2>确认生成任务</h2><p>${escapeHtml(title)}</p><dl><dt>张数</dt><dd>${quotation.imageCount} 张，逐张生成</dd><dt>交付尺寸</dt><dd>${quotation.dimensionPlan.finalSize} px</dd><dt>生成尺寸与质量</dt><dd>${settings.width} × ${settings.height} 像素 · ${{ low: "基础", medium: "标准", high: "精细" }[settings.quality] || settings.quality}</dd><dt>收费明细</dt><dd>${escapeHtml(quotation.pricingNote)}</dd><dt>本次预留积分</dt><dd>${formatNumber(quotation.total)} 积分</dd><dt>预计等待</dt><dd>${escapeHtml(settings.waitEstimate)}</dd></dl><p class="muted">提交后先从可用积分中预留本次费用，完成后按成功张数扣除，未交付部分自动释放。预留不是额外收费。</p><p class="muted">${title.startsWith("仅重做") ? "本次重做单独计费；原任务已成功交付的费用不退回，原图片继续保留。" : "实际生图也会产生服务商费用，网站积分与服务商余额分别记账。"}</p><div class="confirmation-actions"><button type="button" data-cancel-generation>返回修改</button><button type="button" data-confirm-generation>确认并开始生成</button></div>`;
+    dialog.innerHTML = `<h2>确认生成任务</h2><p>${escapeHtml(title)}</p><dl><dt>张数</dt><dd>${quotation.imageCount} 张，最多 ${settings.imageConcurrency||1} 张同时生成</dd><dt>交付尺寸</dt><dd>${quotation.dimensionPlan.finalSize} px</dd><dt>生成尺寸与质量</dt><dd>${settings.width} × ${settings.height} 像素 · ${{ low: "基础", medium: "标准", high: "精细" }[settings.quality] || settings.quality}</dd><dt>收费明细</dt><dd>${escapeHtml(quotation.pricingNote)}</dd><dt>本次预留积分</dt><dd>${formatNumber(quotation.total)} 积分</dd><dt>预计等待</dt><dd>${escapeHtml(settings.waitEstimate)}</dd></dl><p class="muted">提交后先从可用积分中预留本次费用，完成后按成功张数扣除，未交付部分自动释放。预留不是额外收费。</p><p class="muted">${title.startsWith("仅重做") ? "本次重做单独计费；原任务已成功交付的费用不退回，原图片继续保留。" : "实际生图也会产生服务商费用，网站积分与服务商余额分别记账。"}</p><div class="confirmation-actions"><button type="button" data-cancel-generation>返回修改</button><button type="button" data-confirm-generation>确认并开始生成</button></div>`;
     let accepted = false;
     dialog
       .querySelector("[data-cancel-generation]")
@@ -950,7 +950,7 @@ async function submitQuickProject(event) {
     await finishCreatedTask(
       created,
       ["grsai", "openai"].includes(created.job.generationProvider)
-        ? "真实生图任务已排队，将逐张生成七张图片并消耗后台供应商余额。"
+        ? "真实生图任务已排队，将按并发配置生成七张图片并消耗后台供应商余额。"
         : "演示任务已创建。",
     );
   } catch (error) {
@@ -1179,7 +1179,7 @@ function renderJobDetail(job) {
       )
       .join("")}</div>`
     : `
-    <div class="empty-state" style="min-height:320px"><span>✦</span><h3>${escapeHtml(job.statusLabel || statusCopy[job.status])}</h3><p>${["grsai", "openai"].includes(job.generationProvider) ? "真实图片逐张生成，每张可能需要数分钟，页面会自动更新。" : "演示任务约 8 秒完成。"}</p></div>`;
+    <div class="empty-state" style="min-height:320px"><span>✦</span><h3>${escapeHtml(job.statusLabel || statusCopy[job.status])}</h3><p>${["grsai", "openai"].includes(job.generationProvider) ? "图片按并发配置生成，每张可能需要数分钟，完成后自动显示。" : "演示任务约 8 秒完成。"}</p></div>`;
 
   $("#job-detail").innerHTML = `
     <div class="panel-heading task-detail-heading"><div><h3>${escapeHtml(job.productName)}</h3><p class="muted">${escapeHtml(pack?.name||job.packId)} · ${job.imageCount} 张</p></div><span class="task-state-label">${job.settled?(job.results.length===job.imageCount?'已完成':job.results.length?'部分完成':'生成失败'):escapeHtml(job.statusLabel||statusCopy[job.status])}</span></div>
@@ -2011,7 +2011,7 @@ function renderOperations(operations) {
   $("#queue-concurrency").value = control.concurrency;
   $("#queue-user-limit").value = control.per_user_limit;
   $("#queue-status").textContent =
-    `${control.paused ? "已暂停新任务" : "接收新任务中"} · 全站并发 ${control.concurrency} · 同账号同时处理1个任务 · 未结束上限 ${control.per_user_limit}`;
+    `${control.paused ? "已暂停新任务" : "接收新任务中"} · 全站任务并发 ${control.concurrency} · 每任务图片并发 ${control.imageConcurrency||1} · 同账号同时处理1个任务 · 未结束上限 ${control.per_user_limit}`;
   const visibleJobs=operations.jobs.filter(job=>$('#admin-job-filter')?.value==='all'||job.status!=='completed');
   $('#admin-job-filter').onchange=()=>renderOperations(operations);
   $("#operations-jobs").innerHTML = visibleJobs

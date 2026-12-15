@@ -1,3 +1,4 @@
+process.env.GENERATION_IMAGE_CONCURRENCY="1";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -295,6 +296,19 @@ test("中间图失败仍保留后续成功图，下载索引和ZIP正确，找�
     /先保存/,
   );
   await app.close();
+});
+test("七图任务同时提交最多三张，未完成前不超额填充，不重复提交，全部保存后结算",async()=>{
+  process.env.GENERATION_IMAGE_CONCURRENCY='3';
+  try{
+    const a=await create('并行七图验证',7);let submits=0,inflight=0,peak=0,ready=false;
+    const client={submit:async()=>{const serial=++submits;inflight++;peak=Math.max(peak,inflight);await new Promise(r=>setTimeout(r,25));inflight--;return {id:'parallel-'+serial,status:'running'};},query:async()=>ready?{status:'succeeded',results:[{url:'https://file1.aitohumanize.com/parallel.png'}]}:{status:'running'},download:async()=>png};
+    await processGeneration(db,await row(a.job.id),client);
+    assert.equal(submits,3);assert.equal(peak,3);assert.equal((await row(a.job.id)).settled,false);
+    await processGeneration(db,await row(a.job.id),client);assert.equal(submits,3);
+    ready=true;await processGeneration(db,await row(a.job.id),client);
+    assert.equal(submits,7);assert.equal((await row(a.job.id)).results.length,7);assert.equal((await row(a.job.id)).settled,true);
+    const balance=Number((await wallet()).balance);await processGeneration(db,await row(a.job.id),client);assert.equal(submits,7);assert.equal(Number((await wallet()).balance),balance);
+  }finally{process.env.GENERATION_IMAGE_CONCURRENCY='1';}
 });
 test("管理员补录编号仅查询下载并审计，不补扣积分；关闭等待释放冻结", async () => {
   const pending = await create("管理员等待");
