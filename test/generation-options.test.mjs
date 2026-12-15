@@ -2,6 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { planImageDimensions } from "../server/dimensions.mjs";
 import { generationOptions } from "../server/generation-options.mjs";
+test('内测GPT模型白名单实际写入请求设置，关闭入口后后端也拒绝覆盖',()=>{
+ const dimensions=planImageDimensions({targetWidth:2000,targetHeight:2000});
+ const env={GENERATION_PROVIDER:'grsai',ENABLE_IMAGE_MODEL_COMPARISON:'true'};
+ for(const model of ['gpt-image-2-vip','gpt-image-2.6-flare','gpt-image-2.6-sunburst'])assert.equal(generationOptions({testModel:model},dimensions,env).model,model);
+ assert.throws(()=>generationOptions({testModel:'arbitrary'},dimensions,env),/不支持/);
+ assert.throws(()=>generationOptions({testModel:'gpt-image-2.6-flare'},dimensions,{...env,ENABLE_IMAGE_MODEL_COMPARISON:'false'}),/已关闭/);
+});
 import { buildSlotPrompt } from "../server/prompt.mjs";
 
 test("按目标比例生成横图，质量和画布被保留，高清需要支持通道", () => {

@@ -1,4 +1,6 @@
 import { clientError } from "./errors.mjs";
+export const TEST_IMAGE_MODELS=['gpt-image-2-vip','gpt-image-2.6-flare','gpt-image-2.6-sunburst'];
+export function modelComparisonEnabled(env=process.env){return env.ENABLE_IMAGE_MODEL_COMPARISON==='true'&&env.GENERATION_PROVIDER==='grsai';}
 
 export function generationOptions(input, dimensions, env = process.env) {
   const quality = input.quality || "low";
@@ -16,7 +18,12 @@ export function generationOptions(input, dimensions, env = process.env) {
   // The VIP channel documents pixel dimensions and low/medium/high support.
   const needsExtended = width !== 1024 || height !== 1024 || quality !== "low";
   const provider = env.GENERATION_PROVIDER === "openai" ? "openai" : "grsai";
-  const model = provider === "openai" ? (env.OPENAI_IMAGE_MODEL || "gpt-image-2") : needsExtended ? (env.GRSAI_HIGH_IMAGE_MODEL || "gpt-image-2-vip") : basic;
+  let model = provider === "openai" ? (env.OPENAI_IMAGE_MODEL || "gpt-image-2") : needsExtended ? (env.GRSAI_HIGH_IMAGE_MODEL || "gpt-image-2-vip") : basic;
+  if(input.testModel){
+    if(!modelComparisonEnabled(env))throw clientError('内测模型选择已关闭，请刷新后使用自动分配');
+    if(!TEST_IMAGE_MODELS.includes(input.testModel))throw clientError('不支持的内测模型');
+    model=input.testModel;
+  }
   const count = Math.max(1, Number(input.imageCount) || 1);
   return {
     provider, model, quality, mode, size: `${width}x${height}`, width, height,

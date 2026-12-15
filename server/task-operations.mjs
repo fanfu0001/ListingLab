@@ -2,6 +2,7 @@ import { createId, writeAudit } from "./db.mjs";
 import { clientError } from "./errors.mjs";
 import { getJob, quote, createProject } from "./store.mjs";
 import { processGeneration, settleGeneration } from "./generation-worker.mjs";
+import { modelComparisonEnabled } from "./generation-options.mjs";
 const json = (v) => (typeof v === "string" ? JSON.parse(v) : v);
 export async function queueOverview(db) {
   const control = (await db.query("SELECT * FROM queue_control WHERE id=1"))
@@ -227,6 +228,7 @@ export async function redoTask(db, user, id, input, create = false) {
     targetHeight: source.dimensionPlan.targetHeight,
     quality: source.generationSettings?.quality || "low",
     generationMode: source.generationSettings?.mode || "native",
+    testModel:modelComparisonEnabled()?snapshot.testModel:null,
     requestKey: input.requestKey,
   };
   const estimate = quote(payload);

@@ -19,7 +19,7 @@ import {
 import { clientError } from "./errors.mjs";
 import {editAnalysisPlan} from './plan-edits.mjs';
 import { analysisPrice, recoverAnalysisCharges } from "./analysis-billing.mjs";
-import { generationOptions } from "./generation-options.mjs";
+import { generationOptions,modelComparisonEnabled,TEST_IMAGE_MODELS } from "./generation-options.mjs";
 import { visionConfig } from "./vision-config.mjs";
 
 function jsonValue(value, fallback) {
@@ -343,6 +343,7 @@ export async function bootstrap(db, user) {
         ? Boolean(process.env.GENERATION_PROVIDER === "openai" ? process.env.OPENAI_API_KEY : process.env.GRSAI_API_KEY)
         : false,
     generationProvider: process.env.GENERATION_PROVIDER || "mock",
+    modelComparison:{enabled:modelComparisonEnabled(),models:TEST_IMAGE_MODELS},
     models,
     packs: Object.values(PACKS),
     sizePresets: SIZE_PRESETS,
@@ -524,6 +525,7 @@ export async function createProject(db, user, input, options = {}) {
     sizePresetId: input.sizePresetId,
     quality: projectQuote.generationSettings.quality,
     generationMode: projectQuote.generationSettings.mode,
+    testModel:input.testModel||null,
     referenceUploadIds,
     redoSlotIndex: options.redoSlotIndex,
     draftOriginId:typeof input.draftOriginId==='string'?input.draftOriginId.slice(0,100):null,

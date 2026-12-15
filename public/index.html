@@ -311,6 +311,7 @@
           </section>
 
           <section class="view" id="view-create" data-page-title="创建图片项目" data-page-eyebrow="NEW PROJECT">
+            <section class="panel" id="model-comparison-panel" hidden><label class="field"><span>内测 · 生图模型对比</span><select id="test-image-model"><option value="">自动分配（按尺寸和质量）</option><option value="gpt-image-2-vip">GPT Image 2 VIP · 当前基准</option><option value="gpt-image-2.6-flare">GPT Image 2.6 Flare</option><option value="gpt-image-2.6-sunburst">GPT Image 2.6 Sunburst</option></select></label><p class="muted">每次选择一个模型，使用相同素材与参数分别生成后对比。三个内测通道均为 80 积分/张，具体质量与速度以结果为准。</p></section>
             <div class="create-mode-switch" aria-label="创建方式">
               <button class="create-mode-option create-mode-standard is-active" type="button" data-create-mode="standard" aria-pressed="true">
                 <span class="create-mode-icon" aria-hidden="true">
@@ -521,6 +522,6 @@
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="/app.js?v=63"></script>
+    <script type="module" src="/app.js?v=64"></script>
   </body>
 </html>

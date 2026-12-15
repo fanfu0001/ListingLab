@@ -7,6 +7,7 @@ const state = {
   targetHeight: 2000,
   quality: "low",
   generationMode: "native",
+  testModel: '',
   analysis: null,
   reuseReferences: [],
   jobReadVersion: 0,
@@ -822,6 +823,7 @@ async function updateQuote() {
         targetWidth: state.targetWidth,
         targetHeight: state.targetHeight,
         quality: state.quality,
+        testModel: state.data?.modelComparison?.enabled ? state.testModel : null,
         generationMode: state.generationMode,
       }),
     });
@@ -865,6 +867,7 @@ async function updateQuickQuote() {
         targetWidth: Number($("#quick-size").value),
         targetHeight: Number($("#quick-size").value),
         quality: $("#quick-quality").value,
+      testModel: state.data?.modelComparison?.enabled ? state.testModel : null,
       }),
     });
     if (version !== quickQuoteVersion) return;
@@ -923,6 +926,7 @@ async function submitQuickProject(event) {
       targetWidth: Number($("#quick-size").value),
       targetHeight: Number($("#quick-size").value),
       quality: $("#quick-quality").value,
+      testModel: state.data?.modelComparison?.enabled ? state.testModel : null,
     };
     const quotation = await api("/api/quote", {
       method: "POST",
@@ -979,6 +983,7 @@ async function submitProject(event) {
       targetWidth: state.targetWidth,
       targetHeight: state.targetHeight,
       quality: state.quality,
+        testModel: state.data?.modelComparison?.enabled ? state.testModel : null,
       generationMode: state.generationMode,
     };
     const planned =
@@ -1300,6 +1305,9 @@ function renderAdmin() {
 }
 
 function renderAll() {
+  $('#model-comparison-panel').hidden=!state.data.modelComparison?.enabled;
+  if(!state.data.modelComparison?.enabled)state.testModel='';
+  $('#test-image-model').value=state.testModel;
   $("#top-balance").textContent = formatNumber(state.data.account.balance);
   const account = state.data.account;
   $("#account-menu-button").textContent =
@@ -1385,7 +1393,7 @@ function draftFields() {
 }
 function draftPayload() {
   const valid=state.analysis?.signature===materialSignature();
-  return {draftOriginId,fields:draftFields(),settings:Object.fromEntries(['selectedPack','imageCount','sizePresetId','targetWidth','targetHeight','quality','generationMode','createMode'].map(key=>[key,state[key]])),analysis:valid?state.analysis:null,analysisMode:$('#analysis-mode')?.checked?'plan':'standard',edits:valid?state.analysis.slots.map((slot,i)=>({title:$(`[data-plan-title="${i}"]`)?.value||slot.title,direction:$(`[data-plan-direction="${i}"]`)?.value||slot.direction})):[],referenceIds:state.reuseReferences.map(r=>r.id),pendingAnalysisRequestId,clientSavedAt:new Date().toISOString()};
+  return {draftOriginId,fields:draftFields(),settings:Object.fromEntries(['selectedPack','imageCount','sizePresetId','targetWidth','targetHeight','quality','generationMode','createMode','testModel'].map(key=>[key,state[key]])),analysis:valid?state.analysis:null,analysisMode:$('#analysis-mode')?.checked?'plan':'standard',edits:valid?state.analysis.slots.map((slot,i)=>({title:$(`[data-plan-title="${i}"]`)?.value||slot.title,direction:$(`[data-plan-direction="${i}"]`)?.value||slot.direction})):[],referenceIds:state.reuseReferences.map(r=>r.id),pendingAnalysisRequestId,clientSavedAt:new Date().toISOString()};
 }
 function draftHasContent(p) {
   return p&&!p.completed&&(p.analysis||p.pendingAnalysisRequestId||p.referenceIds?.length||p.quickFiles?.length||Object.entries(p.fields||{}).some(([key,value])=>['product-name','category','audience','selling-points','product-dimensions','product-material','product-package','product-certifications','analysis-notes','quick-product-name'].includes(key)&&String(value||'').trim()));
@@ -1426,7 +1434,8 @@ function resetProjectDraft() {
   $('#project-form').reset();$('#quick-project-form').reset();
   uploadPickers.get('#reference-files').clear();uploadPickers.get('#quick-reference-files').clear();
   state.analysis=null;state.reuseReferences=[];pendingAnalysisRequestId=null;
-  Object.assign(state,{selectedPack:'listing6',imageCount:7,sizePresetId:'amazon-square',targetWidth:2000,targetHeight:2000,quality:'low',generationMode:'native'});
+  Object.assign(state,{selectedPack:'listing6',imageCount:7,sizePresetId:'amazon-square',targetWidth:2000,targetHeight:2000,quality:'low',generationMode:'native',testModel:''});
+  $('#test-image-model').value='';
   $('#analysis-result').textContent='';renderReuseMaterials();renderPacks();renderSizePresets();$('#image-count').value='7';setCreateMode('standard');updateQuote();updateQuickQuote();
 }
 async function newProjectDraft(saveCurrent=true) {
@@ -1489,7 +1498,9 @@ async function restoreProjectDraft(acceptedResult) {
     for(const [key,id] of Object.entries(recoveredFields))if(typeof notes[key]==='string'&&!saved.fields?.[id])$('#'+id).value=notes[key];
     if(!$('#product-name').value&&saved.analysis?.productName)$('#product-name').value=saved.analysis.productName;
     for(const [id,value] of Object.entries(saved.fields||{})){const el=document.getElementById(id);if(el&&el.closest('#project-form,#quick-project-form')&&el.type!=='file'){if(el.type==='checkbox')el.checked=Boolean(value);else el.value=value;}}
-    for(const key of ['selectedPack','imageCount','sizePresetId','targetWidth','targetHeight','quality','generationMode','createMode'])if(saved.settings?.[key]!==undefined)state[key]=saved.settings[key];
+    for(const key of ['selectedPack','imageCount','sizePresetId','targetWidth','targetHeight','quality','generationMode','createMode','testModel'])if(saved.settings?.[key]!==undefined)state[key]=saved.settings[key];
+    if(!state.data.modelComparison?.enabled)state.testModel='';
+    $('#test-image-model').value=state.testModel||'';
     if(!saved.settings&&saved.analysis){state.selectedPack=saved.analysis.packId||'listing6';state.imageCount=saved.analysis.slots.length;}
     state.reuseReferences=(saved.referenceIds||[]).map(id=>({id,url:`/api/uploads/${encodeURIComponent(id)}/content`}));
     renderReuseMaterials();renderPacks();renderSizePresets();$('#image-count').value=String(state.imageCount);setCreateMode(state.createMode);
@@ -1509,6 +1520,7 @@ async function restoreProjectDraft(acceptedResult) {
 $('#draft-new').addEventListener('click',()=>newProjectDraft().catch(error=>showToast(error.message)));
 $('#draft-history').addEventListener('click',()=>showDraftHistory().catch(error=>showToast(error.message)));
 $('#drafts-new').addEventListener('click',async()=>{try{await newProjectDraft(draftReady);pendingDraftChoice=null;switchView('create');}catch(error){showToast(error.message);}});
+$('#test-image-model').addEventListener('change',event=>{state.testModel=event.target.value;updateQuote();updateQuickQuote();queueDraftSave();});
 document.addEventListener('input',event=>{if(event.target.closest?.('#project-form,#quick-project-form'))queueDraftSave();});
 document.addEventListener('change',event=>{if(event.target.closest?.('#project-form,#quick-project-form'))queueDraftSave();});
 document.addEventListener('click',event=>{if(event.target.closest?.('#draft-new,#draft-history'))return;if(event.target.closest?.('#project-form,#quick-project-form,[data-create-mode]'))setTimeout(queueDraftSave,0);});
@@ -1853,6 +1865,8 @@ function bindTaskActions(job) {
     state.sizePresetId = "custom";
     state.quality = job.generationSettings?.quality || "low";
     state.generationMode = job.generationSettings?.mode || "native";
+    state.testModel=state.data.modelComparison?.enabled?(data.testModel||''):'';
+    $('#test-image-model').value=state.testModel;
     $("#image-count").value = String(state.imageCount);
     $("#target-width").value = state.targetWidth;
     $("#target-height").value = state.targetHeight;
@@ -2059,6 +2073,7 @@ function renderReadableResults(job) {
                 : "旧任务未记录",
             ],
             ["质量", quality[result.quality] || "旧任务未记录"],
+            ['实际模型',result.modelId||job.generationSettings?.model||'旧任务未记录'],
             [
               '提交生图时间',stamp(result.submittedAt),
             ],
