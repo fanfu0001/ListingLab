@@ -2018,7 +2018,18 @@ function renderReadableProject(job) {
 function renderReadableResults(job) {
   if (!job.results?.length) return "";
   const quality = { low: "基础", medium: "标准", high: "精细" };
-  return `<details class="generation-record"><summary>图片尺寸与生成信息</summary>${job.results
+  const duration=ms=>ms==null?'未记录':`${Math.floor(Math.max(0,ms)/60000)} 分 ${Math.round(Math.max(0,ms)%60000/1000)} 秒`;
+  const stamp=value=>value?new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'旧任务未记录';
+  const firstSubmit=job.supplierTasks?.map(t=>t.submitted_at).filter(Boolean).sort()[0];
+  const latestSaved=job.results.map(r=>r.savedAt).filter(Boolean).sort().at(-1);
+  const end=job.completedAt||latestSaved;
+  return `<details class="generation-record"><summary>图片尺寸与生成时间明细</summary>${infoRows([
+    ['任务创建时间',stamp(job.createdAt)],['开始处理时间',stamp(job.startedAt)],
+    ['任务结束时间',stamp(job.completedAt)],
+    [job.completedAt?'整单总耗时（含排队）':'创建至最后图片保存（旧记录推算）',end?duration(new Date(end)-new Date(job.createdAt)):'未记录'],
+    ['整单排队时间',job.startedAt?duration(new Date(job.startedAt)-new Date(job.createdAt)):'旧任务未记录，无法准确拆分'],
+    ['首次提交生图',stamp(firstSubmit)]
+  ])}<p class="muted">北京时间。单张处理包含供应商生成、轮询、下载及保存，不是供应商纯生成时间；等待前面图片的时间单独列出。旧记录推算值仅供参考，请勿累加旧版累计耗时。</p>${job.results
     .map(
       (result) =>
         `<section class="result-info"><strong>${escapeHtml(result.slot)}</strong>${infoRows(
@@ -2032,11 +2043,12 @@ function renderReadableResults(job) {
             ],
             ["质量", quality[result.quality] || "旧任务未记录"],
             [
-              "耗时",
-              result.elapsedMs
-                ? `${Math.round(result.elapsedMs / 1000)} 秒`
-                : "旧任务未记录",
+              '提交生图时间',stamp(result.submittedAt),
             ],
+            ['保存完成时间',stamp(result.savedAt)],
+            ['单张处理耗时（提交至保存）',result.timingVersion===2&&result.submittedAt?duration(result.elapsedMs):result.processingMs!=null?duration(result.processingMs)+'（旧记录推算）':'旧记录无法准确拆分'],
+            ['提交前等待（含排队及前图处理）',result.submittedAt?duration(new Date(result.submittedAt)-new Date(job.createdAt)):'未记录'],
+            ...(result.legacyTiming?[['旧版累计耗时（不可相加）',duration(result.elapsedMs)]]:[]),
           ],
         )}</section>`,
     )

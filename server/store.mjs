@@ -71,6 +71,8 @@ function mapProject(row) {
 
 function mapJob(row) {
   return {
+    startedAt: row.started_at ? iso(row.started_at) : null,
+    completedAt: row.completed_at ? iso(row.completed_at) : null,
     id: row.id,
     projectId: row.project_id,
     productName: row.product_name,
@@ -694,10 +696,17 @@ export async function getJob(db, user, id) {
   const job = mapJob(await refreshJob(db, user.id, result.rows[0]));
   job.supplierTasks = (
     await db.query(
-      "SELECT slot_index,state,supplier_id,error,attempts,updated_at FROM supplier_tasks WHERE job_id=$1 ORDER BY slot_index",
+      "SELECT slot_index,state,supplier_id,error,attempts,created_at,submitted_at,updated_at FROM supplier_tasks WHERE job_id=$1 ORDER BY slot_index",
       [id],
     )
   ).rows;
+  job.results=job.results.map((image,i)=>{
+    if(image.timingVersion===2)return image;
+    const task=job.supplierTasks.find(t=>t.slot_index===(image.slotIndex??i));
+    if(!task||!image.elapsedMs||job.generationProvider!=='grsai')return {...image,legacyTiming:true};
+    const savedAt=new Date(new Date(task.created_at).getTime()+image.elapsedMs).toISOString();
+    return {...image,legacyTiming:true,submittedAt:task.submitted_at?iso(task.submitted_at):null,savedAt,processingMs:task.submitted_at?Math.max(0,new Date(savedAt)-new Date(task.submitted_at)):null};
+  });
   job.chargedCredits = Number(
     (
       await db.query(

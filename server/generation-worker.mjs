@@ -23,7 +23,7 @@ const json = (value) => (typeof value === "string" ? JSON.parse(value) : value);
 export async function settleGeneration(db, row, results, error = "") {
   await db.transaction(async (tx) => {
     const claimed = await tx.query(
-      "UPDATE jobs SET settled = TRUE WHERE id = $1 AND settled = FALSE RETURNING id",
+      "UPDATE jobs SET settled = TRUE,completed_at=NOW() WHERE id = $1 AND settled = FALSE RETURNING id",
       [row.id],
     );
     if (!claimed.rows.length) return;
@@ -244,7 +244,10 @@ async function saveResult(db, row, task, buffer) {
     sizeMatched:
       source.width === settings.width && source.height === settings.height,
     usage: json(task.usage),
-    elapsedMs: Date.now() - new Date(task.created_at).getTime(),
+    elapsedMs: Date.now() - new Date(task.submitted_at || task.created_at).getTime(),
+    submittedAt: task.submitted_at ? new Date(task.submitted_at).toISOString() : null,
+    savedAt: new Date().toISOString(),
+    timingVersion: 2,
     referenceCount: json(row.reference_upload_ids).length,
   };
   await db.transaction(async (tx) => {
@@ -580,7 +583,7 @@ export async function claimGeneration(db, owner) {
     ).rows[0];
     if (!row) return null;
     await tx.query(
-      "UPDATE jobs SET lease_owner=$1,lease_until=NOW()+INTERVAL '120 seconds',status='generating' WHERE id=$2",
+      "UPDATE jobs SET lease_owner=$1,lease_until=NOW()+INTERVAL '120 seconds',status='generating',started_at=COALESCE(started_at,NOW()) WHERE id=$2",
       [owner, row.id],
     );
     return { ...row, lease_owner: owner };

@@ -158,6 +158,8 @@ export async function migrateDatabase(db) {
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS project_settings JSONB NOT NULL DEFAULT '{}'::jsonb;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS parent_job_id TEXT;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS lease_owner TEXT;
+    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ;
+    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS lease_until TIMESTAMPTZ;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
     CREATE UNIQUE INDEX IF NOT EXISTS idx_job_request_key ON jobs(user_id,request_key);

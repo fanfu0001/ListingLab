@@ -242,6 +242,10 @@ test("中间图失败仍保留后续成功图，下载索引和ZIP正确，找�
   await processGeneration(db, await row(a.job.id), client, { recovery: true });
   assert.equal(submits, 3);
   assert.equal((await row(a.job.id)).results.length, 3);
+  const timing=(await row(a.job.id)).results[0];
+  assert.equal(timing.timingVersion,2);
+  assert.ok(Date.parse(timing.savedAt)>=Date.parse(timing.submittedAt));
+  assert.ok(Math.abs(timing.elapsedMs-(Date.parse(timing.savedAt)-Date.parse(timing.submittedAt)))<1000);
   assert.equal(Number((await wallet()).balance), balance);
   const job = await getJob(db, user, a.job.id);
   assert.equal(job.supplierTasks.length, 3);
