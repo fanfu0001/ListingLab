@@ -746,3 +746,12 @@ small { font-size: 14px; }
 .admin-shortcuts{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}.admin-shortcuts a{padding:10px 15px;background:white;border:1px solid var(--line);border-radius:10px;color:var(--ink);text-decoration:none;font-size:15px}.admin-action-result{padding:18px;background:#f0faf5;border:1px solid #b9dfca;border-radius:12px;margin:15px 0}.admin-action-result a{margin:6px}.task-operations[id]{scroll-margin-top:24px}
 
 .timing-info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 22px;margin:14px 0;font-size:14px;line-height:1.7}.timing-info>div{display:grid;grid-template-columns:140px minmax(0,1fr);gap:10px;align-items:start}.timing-info dt{color:var(--muted)}.timing-info dd{margin:0;overflow-wrap:anywhere}.timing-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.timing-results .result-info{padding:16px;border:1px solid var(--line);border-radius:12px;min-width:0}.timing-results .timing-info{grid-template-columns:1fr;gap:8px}.timing-record>p{font-size:14px}@media(max-width:700px){.timing-info,.timing-results{grid-template-columns:1fr}.timing-info>div{grid-template-columns:110px minmax(0,1fr);gap:8px}.timing-results .result-info{padding:12px}}
+
+.job-row {position:relative;padding:0;}
+.job-open {display:block;width:100%;border:0;background:transparent;padding:14px 44px 14px 14px;text-align:left;color:inherit;border-radius:14px;cursor:pointer;}
+.job-menu-toggle {position:absolute;right:8px;top:10px;width:30px;height:30px;padding:0;border:0;background:transparent;border-radius:8px;color:var(--muted);font-size:24px;line-height:1;cursor:pointer;}
+.job-menu-toggle:hover {background:#eee;color:var(--ink);}
+.job-menu {position:absolute;right:8px;top:43px;z-index:5;padding:5px;background:white;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 22px #17203320;}
+.job-menu button {border:0;background:white;color:#bd3333;padding:9px 16px;font-size:14px;border-radius:6px;cursor:pointer;}
+.job-menu button:hover {background:#fff1ec;}
+.job-menu button:disabled {color:#999;cursor:not-allowed;}

@@ -1026,6 +1026,7 @@ async function submitProject(event) {
   }
 }
 
+let taskMenuId=null;
 function renderJobs() {
   const list = $("#job-list");
   $("#nav-task-count").textContent = state.data.jobs.filter(
@@ -1038,10 +1039,10 @@ function renderJobs() {
   list.innerHTML = [...state.data.jobs].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)||b.id.localeCompare(a.id))
     .map(
       (job) => `
-    <button class="job-row ${state.currentJobId === job.id ? "is-active" : ""}" data-job-id="${job.id}" type="button">
+    <div class="job-row ${state.currentJobId === job.id ? "is-active" : ""}"><button class="job-open" data-job-id="${job.id}" type="button">
       <header><strong>${escapeHtml(job.productName)}</strong><span class="status-badge ${job.status}">${statusCopy[job.status] || job.statusLabel}</span></header>
       <p>${job.quickMode ? "一键生图 · " : ""}${job.quote.imageCount} 张 · ${formatDate(job.createdAt)}</p>
-    </button>
+    </button><button class="job-menu-toggle" type="button" data-task-menu="${job.id}" aria-label="任务操作：${escapeHtml(job.productName)}" aria-expanded="${taskMenuId===job.id}">⋯</button>${taskMenuId===job.id?`<div class="job-menu"><button type="button" data-delete-job="${job.id}" ${!job.settled&&job.status!=="queued"?'disabled title="正在运行，不能删除"':''}>删除任务</button></div>`:""}</div>
   `,
     )
     .join("");
@@ -1064,6 +1065,21 @@ function renderTasks() {
   }
 }
 
+async function deleteTaskRecord(id){
+  const job=state.data.jobs.find(item=>item.id===id);
+  if(!job||(!job.settled&&job.status!=="queued"))return;
+  const dialog=document.createElement('dialog');dialog.className='generation-confirmation';
+  dialog.innerHTML=`<h2>确认删除任务？</h2><p>${escapeHtml(job.productName)}</p><p>记录将移入回收站，可恢复。排队任务会取消并释放预留积分；已消费积分不变。</p><div class="confirmation-actions"><button type="button" data-cancel-delete>取消</button><button type="button" data-confirm-delete>确认删除</button></div>`;
+  document.body.append(dialog);dialog.showModal();
+  dialog.querySelector('[data-cancel-delete]').onclick=()=>dialog.remove();
+  dialog.querySelector('[data-confirm-delete]').onclick=async(event)=>{
+    event.currentTarget.disabled=true;
+    try{await api(`/api/jobs/${id}/visibility`,{method:'POST',body:'{}'});dialog.remove();taskMenuId=null;
+      if(state.currentJobId===id){state.currentJobId=null;history.replaceState(null,'','#tasks');}
+      state.data=await api('/api/bootstrap');renderAll();renderTasks();showToast('任务已移入回收站');
+    }catch(error){event.currentTarget.disabled=false;showToast(error.message);}
+  };
+}
 function bindJobList() {
   $('#deleted-jobs').addEventListener('click',async()=>{
     try{
@@ -1091,7 +1107,12 @@ function bindJobList() {
     switchView("tasks");
     await openJob(job.id);
   });
-  $("#job-list").addEventListener("click", (event) => {
+  $("#job-list").addEventListener("click", async (event) => {
+    const menu=event.target.closest("[data-task-menu]");
+    if(menu){taskMenuId=taskMenuId===menu.dataset.taskMenu?null:menu.dataset.taskMenu;renderJobs();return;}
+    const remove=event.target.closest("[data-delete-job]");
+    if(remove){await deleteTaskRecord(remove.dataset.deleteJob);return;}
+    taskMenuId=null;
     const row = event.target.closest("[data-job-id]");
     if (row) openJob(row.dataset.jobId);
   });
@@ -1159,7 +1180,6 @@ function renderJobDetail(job) {
 
   $("#job-detail").innerHTML = `
     <div class="panel-heading"><div><p class="eyebrow">${escapeHtml(job.id)}</p><h3>${escapeHtml(job.productName)}</h3></div><span class="muted">${escapeHtml(pack?.name || job.packId)}</span></div>
-    <div class="task-actions">${job.settled||job.status==="queued"?'<button type="button" id="delete-job" class="button button-small">删除记录</button>':'<span class="muted">正在运行，暂不能删除</span>'}</div>
     <div class="progress-card">
       <div class="progress-head"><strong>${escapeHtml(job.statusLabel || statusCopy[job.status])}</strong><span>${job.progress}%</span></div>
       <div class="progress-bar"><i style="width:${job.progress}%"></i></div>
@@ -1926,15 +1946,6 @@ function bindTaskActions(job) {
     showToast("已复用资料、素材及可用的分析方案，请核对后确认");
     } catch (error) { showToast(error.message); }
     finally { button.disabled = false; }
-  });
-  $("#delete-job")?.addEventListener("click",async()=>{
-    if(!window.confirm('删除这条任务记录？排队任务会取消并释放预留积分。记录可在回收站恢复，已消费积分不受影响。'))return;
-    try{
-      await api(`/api/jobs/${job.id}/visibility`,{method:'POST',body:'{}'});
-      state.currentJobId=null;history.replaceState(null,'','#tasks');
-      state.data=await api('/api/bootstrap');renderAll();renderTasks();
-      showToast('记录已移入回收站');
-    }catch(error){showToast(error.message);}
   });
   $("#cancel-task")?.addEventListener("click", async () => {
     try {
