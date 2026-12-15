@@ -772,3 +772,12 @@ small { font-size: 14px; }
 
 .task-list-panel,.job-list,.job-row,.job-open{min-width:0;box-sizing:border-box}.job-row{width:auto}.job-open{max-width:100%;overflow:hidden}.job-row header strong{display:block;min-width:0;max-width:100%}.job-meta>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+
+.task-detail-heading h3{font-size:22px;margin:0}.task-detail-heading p{margin:7px 0 0;font-size:14px}.task-state-label{color:var(--muted);font-size:14px;white-space:nowrap}
+.task-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;padding:24px 0;margin-bottom:16px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.task-overview>div{display:flex;flex-direction:column;gap:10px}.task-overview span{font-size:14px;color:var(--muted)}.task-overview strong{font-size:26px;font-weight:600;line-height:1.2}.task-overview small{font-size:14px;font-weight:400;color:var(--muted)}
+.task-feedback{border-left:3px solid #e9b88b;background:#fffaf5;padding:14px 18px;margin:20px 0;color:#876148;border-radius:0 8px 8px 0}.task-feedback strong{font-size:14px}.task-feedback p{margin:6px 0;font-size:14px;line-height:1.7}.task-feedback small{font-size:13px;color:#93806f}
+.task-parameters,.task-attempts,#job-detail .original-gallery{border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none;padding:16px 0;margin:0}
+.task-parameters summary,.task-attempts>summary,#job-detail .original-gallery>summary{cursor:pointer;font-size:14px;color:#536176;outline:none}.task-parameters summary:focus-visible,.task-attempts>summary:focus-visible{outline:2px solid #ffbd9e;outline-offset:4px}.task-parameters p{font-size:14px;color:var(--muted);line-height:1.7;overflow-wrap:anywhere}
+.task-primary-actions{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}.task-primary-actions #retry-failed-images{background:var(--orange);color:white;border:0;padding:11px 18px}.task-primary-actions #reuse-project,.task-primary-actions #cancel-task{background:white;color:#536176;border:1px solid var(--line);box-shadow:none}
+@media(max-width:600px){.task-overview{gap:12px;padding:20px 0}.task-overview strong{font-size:22px}.task-overview small{font-size:12px}.task-detail-heading h3{font-size:20px}.task-detail-heading{align-items:start}}

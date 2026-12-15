@@ -1151,7 +1151,7 @@ function renderGenerationAttempts(job){
   const attempts=job.generationAttempts||[];
   if(!attempts.length && !job.settled)return '';
   const records=attempts.length?attempts:[{requested:job.imageCount,delivered:job.results.length,reserved:job.reservedCredits||job.quote.total,charged:job.chargedCredits||0,released:Math.max(0,(job.reservedCredits||job.quote.total)-(job.chargedCredits||0)),error:job.errorMessage}];
-  return `<details class="panel"><summary>生成记录与积分 · ${records.length} 次</summary>${records.map((a,i)=>`<div class="panel"><strong>第 ${i+1} 次${i?'补图':'生成'}</strong><p>${a.completedAt?escapeHtml(new Date(a.completedAt).toLocaleString()):''} · 请求 ${a.requested} 张，成功 ${a.delivered} 张</p><p>预留 ${a.reserved} 积分 · 实际扣除 ${a.charged} 积分 · 已退回可用积分 ${a.released} 积分（解除冻结）</p>${a.error?`<p>失败原因：${escapeHtml(readableGenerationError(a.error))}</p>`:''}</div>`).join('')}</details>`;
+  return `<details class="task-attempts"><summary>生成记录与积分 · ${records.length} 次</summary>${records.map((a,i)=>`<div class="panel"><strong>第 ${i+1} 次${i?'补图':'生成'}</strong><p>${a.completedAt?escapeHtml(new Date(a.completedAt).toLocaleString()):''} · 请求 ${a.requested} 张，成功 ${a.delivered} 张</p><p>预留 ${a.reserved} 积分 · 实际扣除 ${a.charged} 积分 · 已退回可用积分 ${a.released} 积分（解除冻结）</p>${a.error?`<p>失败原因：${escapeHtml(readableGenerationError(a.error))}</p>`:''}</div>`).join('')}</details>`;
 }
 function renderJobDetail(job) {
   const pack = getPack(job.packId);
@@ -1179,20 +1179,19 @@ function renderJobDetail(job) {
     <div class="empty-state" style="min-height:320px"><span>✦</span><h3>${escapeHtml(job.statusLabel || statusCopy[job.status])}</h3><p>${["grsai", "openai"].includes(job.generationProvider) ? "真实图片逐张生成，每张可能需要数分钟，页面会自动更新。" : "演示任务约 8 秒完成。"}</p></div>`;
 
   $("#job-detail").innerHTML = `
-    <div class="panel-heading"><div><p class="eyebrow">${escapeHtml(job.id)}</p><h3>${escapeHtml(job.productName)}</h3></div><span class="muted">${escapeHtml(pack?.name || job.packId)}</span></div>
-    <div class="progress-card">
-      <div class="progress-head"><strong>${escapeHtml(job.statusLabel || statusCopy[job.status])}</strong><span>${job.progress}%</span></div>
-      <div class="progress-bar"><i style="width:${job.progress}%"></i></div>
-      <p class="muted">${job.settled ? (job.chargedCredits !== undefined ? `已交付 ${job.results.length} 张 · 实际扣除 ${formatNumber(job.chargedCredits)} 积分 · 本任务预留已解除` : "任务已结算，实际扣分请查看积分流水") : `本轮预计 ${job.attemptTargetCount||job.quote.imageCount} 张 · 预留 ${formatNumber(job.reservedCredits??job.quote.total)} 积分，按成功张数结算`}</p>
-      <p class="muted">最终尺寸：${escapeHtml(dimensionLabel)}</p>
-      ${["grsai", "openai"].includes(job.generationProvider) ? `<p class="muted">${escapeHtml(job.generationSettings?.note || "旧版任务：1024×1024、low 生成后适配")}</p><p class="muted">${escapeHtml(job.generationSettings?.waitEstimate || "")}</p>` : dimensions?.note ? `<p class="muted">${escapeHtml(dimensions.note)}</p>` : ""}
+    <div class="panel-heading task-detail-heading"><div><h3>${escapeHtml(job.productName)}</h3><p class="muted">${escapeHtml(pack?.name||job.packId)} · ${job.imageCount} 张</p></div><span class="task-state-label">${job.settled?(job.results.length===job.imageCount?'已完成':job.results.length?'部分完成':'生成失败'):escapeHtml(job.statusLabel||statusCopy[job.status])}</span></div>
+    <div class="task-overview">
+      <div><span>已交付</span><strong>${job.results.length}<small> / ${job.imageCount} 张</small></strong></div>
+      <div><span>${job.settled?'累计扣除':'本轮预留'}</span><strong>${formatNumber(job.settled?(job.chargedCredits??0):(job.reservedCredits??job.quote.total))}<small> 积分</small></strong></div>
+      <div><span>${job.settled?'本次退回':'当前进度'}</span><strong>${job.settled?formatNumber(job.generationAttempts?.at(-1)?.released??Math.max(0,(job.reservedCredits||job.quote.total)-(job.chargedCredits||0))):job.progress}<small>${job.settled?' 积分':' %'}</small></strong></div>
     </div>
+    ${!job.settled?`<div class="progress-bar"><i style="width:${job.progress}%"></i></div>`:''}
+    ${job.settled&&job.errorMessage?`<div class="task-feedback"><strong>未完成原因</strong><p>${escapeHtml(readableGenerationError(job.errorMessage))}</p><small>未交付部分已解除冻结，积分退回可用余额。</small></div>`:''}
+    <details class="task-parameters"><summary>生成参数</summary><p>交付尺寸：${escapeHtml(dimensionLabel)}</p><p>${escapeHtml(job.generationSettings?.note||dimensions?.note||'')}</p><p>任务编号：${escapeHtml(job.id)}</p>${!job.settled?`<p>${escapeHtml(job.generationSettings?.waitEstimate||'')}</p>`:''}</details>
     ${job.results?.some((result) => result.sizeMatched === false) ? `<p class="generation-size-warning">服务商返回像素与请求画布不同，系统已适配交付尺寸。请展开生成记录核对实际像素，并检查构图和清晰度。</p>` : ""}
-    ${job.settled && job.errorMessage ? `<p class="generation-size-warning"><strong>生成失败原因：</strong>${escapeHtml(readableGenerationError(job.errorMessage))}</p><p class="generation-size-warning">本次已退回 ${formatNumber(job.generationAttempts?.at(-1)?.released ?? Math.max(0,(job.reservedCredits||job.quote.total)-(job.chargedCredits||0)))} 积分到可用余额（解除冻结）。成功交付部分按记录扣分。</p>` : ""}
     ${renderGenerationAttempts(job)}
     <section id="image-comparison"></section>
-    <div class="task-actions"><button type="button" id="reuse-project" class="button button-small">复用资料与素材</button>${!job.settled ? '<button type="button" id="cancel-task" class="button button-small">取消未提交的排队任务</button>' : ""}</div>
-    ${job.settled && job.results.length < job.imageCount && ["grsai","openai"].includes(job.generationProvider) ? `<div class="task-actions"><button type="button" id="retry-failed-images" class="button">继续生成失败图片（${job.imageCount-job.results.length} 张）</button><p class="muted">仅补未交付图位，已成功图片保留；提交前确认积分。</p></div>` : ""}
+    <div class="task-actions task-primary-actions">${job.settled&&job.results.length<job.imageCount&&["grsai","openai"].includes(job.generationProvider)?`<button type="button" id="retry-failed-images" class="button">继续补图 · ${job.imageCount-job.results.length} 张</button>`:''}<button type="button" id="reuse-project" class="button button-small">复用资料与素材</button>${!job.settled?'<button type="button" id="cancel-task" class="button button-small">取消排队任务</button>':''}</div>
     ${renderReadableProject(job)}
     ${job.settled && ["grsai", "openai"].includes(job.generationProvider) ? `<div class="redo-controls"><label>重做图位 <select id="redo-slot">${job.quote.slots.map((slot, i) => `<option value="${i}">${i + 1}. ${escapeHtml(slot)}</option>`).join("")}</select></label><button type="button" id="redo-image" class="button button-small">查看单张费用并重做</button><p class="muted">仅为所选图位新建任务并单独收费；原任务费用不退回，原图片全部保留。</p></div>` : ""}
     ${results}
