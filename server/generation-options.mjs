@@ -1,3 +1,4 @@
+import { resolvePromptVersion } from "./prompt.mjs";
 import { clientError } from "./errors.mjs";
 export const TEST_IMAGE_MODELS=['gpt-image-2-vip','gpt-image-2.6-flare','gpt-image-2.6-sunburst'];
 export function modelComparisonEnabled(env=process.env){return env.ENABLE_IMAGE_MODEL_COMPARISON==='true'&&env.GENERATION_PROVIDER==='grsai';}
@@ -31,6 +32,7 @@ export function generationOptions(input, dimensions, env = process.env) {
   const waves=Math.ceil(count/parallel);
   return {
     imageConcurrency:parallel,
+    promptVersion:resolvePromptVersion(input.promptVersion || env.IMAGE_PROMPT_VERSION || "commerce-v2"),
     provider, model, quality, mode, size: `${width}x${height}`, width, height,
     targetWidth: dimensions.targetWidth, targetHeight: dimensions.targetHeight,
     requiresResize: width !== dimensions.targetWidth || height !== dimensions.targetHeight,

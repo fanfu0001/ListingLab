@@ -535,6 +535,7 @@ export async function createProject(db, user, input, options = {}) {
     quality: projectQuote.generationSettings.quality,
     generationMode: projectQuote.generationSettings.mode,
     testModel:input.testModel||null,
+    promptVersion:projectQuote.generationSettings.promptVersion,
     referenceUploadIds,
     redoSlotIndex: options.redoSlotIndex,
     redoSlotIndexes: options.redoSlotIndexes,

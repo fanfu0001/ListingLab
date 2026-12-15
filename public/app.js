@@ -1190,7 +1190,7 @@ function renderJobDetail(job) {
     </div>
     ${!job.settled?`<div class="progress-bar"><i style="width:${job.progress}%"></i></div>`:''}
     ${job.settled&&job.errorMessage?`<div class="task-feedback"><strong>未完成原因</strong><p>${escapeHtml(readableGenerationError(job.errorMessage))}</p><small>未交付部分已解除冻结，积分退回可用余额。</small></div>`:''}
-    <details class="task-parameters"><summary>生成参数</summary><p>交付尺寸：${escapeHtml(dimensionLabel)}</p><p>${escapeHtml(job.generationSettings?.note||dimensions?.note||'')}</p><p>任务编号：${escapeHtml(job.id)}</p>${!job.settled?`<p>${escapeHtml(job.generationSettings?.waitEstimate||'')}</p>`:''}</details>
+    <details class="task-parameters"><summary>生成参数</summary><p>提示词版本：${escapeHtml(job.generationSettings?.promptVersion||'commerce-v1')}</p><p>交付尺寸：${escapeHtml(dimensionLabel)}</p><p>${escapeHtml(job.generationSettings?.note||dimensions?.note||'')}</p><p>任务编号：${escapeHtml(job.id)}</p>${!job.settled?`<p>${escapeHtml(job.generationSettings?.waitEstimate||'')}</p>`:''}</details>
     ${job.results?.some((result) => result.sizeMatched === false) ? `<p class="generation-size-warning">服务商返回像素与请求画布不同，系统已适配交付尺寸。请展开生成记录核对实际像素，并检查构图和清晰度。</p>` : ""}
     ${job.latestRedoError?`<div class="task-feedback"><strong>本次重新生成失败，旧图保留</strong><p>${escapeHtml(readableGenerationError(job.latestRedoError))}</p><small>本轮未交付的积分已解除冻结，明细见生成记录。</small></div>`:""}
     ${renderGenerationAttempts(job)}
@@ -2137,6 +2137,7 @@ function renderReadableResults(job) {
             ],
             ["质量", quality[result.quality] || "旧任务未记录"],
             ['实际模型',result.modelId||job.generationSettings?.model||'旧任务未记录'],
+            ['提示词版本',result.promptVersion||job.generationSettings?.promptVersion||'commerce-v1'],
             [
               '提交生图时间',stamp(result.submittedAt),
             ],

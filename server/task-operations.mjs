@@ -240,6 +240,7 @@ export async function redoTask(db, user, id, input, create = false) {
     imageCount: indexes.length,
     targetWidth: source.dimensionPlan.targetWidth,
     targetHeight: source.dimensionPlan.targetHeight,
+    promptVersion: source.generationSettings?.promptVersion || "commerce-v1",
     quality: source.generationSettings?.quality || "low",
     generationMode: source.generationSettings?.mode || "native",
     testModel:modelComparisonEnabled()?(input.testModel||snapshot.testModel):null,
