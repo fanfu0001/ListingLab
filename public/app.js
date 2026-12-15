@@ -1172,6 +1172,7 @@ function renderJobDetail(job) {
         <img class="generated-preview-image" data-image-preview tabindex="0" role="button" aria-label="放大预览：${escapeHtml(result.slot)}" src="${result.url}" alt="${escapeHtml(result.slot)}" />
         <a href="${result.url}" download="${escapeHtml(job.productName)}-${escapeHtml(result.slot)}${downloadSize}.${["grsai", "openai"].includes(job.generationProvider) ? "png" : "svg"}" title="下载图片">↓</a>
         <footer><strong>${escapeHtml(result.slot)}</strong></footer>
+        ${job.imageVersions?`<div class="image-version-actions"><button type="button" data-regenerate-slot="${result.slotIndex}" ${!job.settled?'disabled':''}>重新生成</button><button type="button" data-version-slot="${result.slotIndex}">历史版本 · ${job.imageVersions[result.slotIndex]?.length||1}</button></div><p class="version-current">${result.sourceJobId===result.selectedSourceJobId?'当前交付图':'新版本 · 尚未设为交付图'}</p>${result.sourceJobId!==result.selectedSourceJobId?`<button type="button" data-delivery-slot="${result.slotIndex}" data-source-job="${result.sourceJobId}">设为交付图</button>`:''}`:''}
       </article>`,
       )
       .join("")}</div>`
@@ -1189,11 +1190,12 @@ function renderJobDetail(job) {
     ${job.settled&&job.errorMessage?`<div class="task-feedback"><strong>未完成原因</strong><p>${escapeHtml(readableGenerationError(job.errorMessage))}</p><small>未交付部分已解除冻结，积分退回可用余额。</small></div>`:''}
     <details class="task-parameters"><summary>生成参数</summary><p>交付尺寸：${escapeHtml(dimensionLabel)}</p><p>${escapeHtml(job.generationSettings?.note||dimensions?.note||'')}</p><p>任务编号：${escapeHtml(job.id)}</p>${!job.settled?`<p>${escapeHtml(job.generationSettings?.waitEstimate||'')}</p>`:''}</details>
     ${job.results?.some((result) => result.sizeMatched === false) ? `<p class="generation-size-warning">服务商返回像素与请求画布不同，系统已适配交付尺寸。请展开生成记录核对实际像素，并检查构图和清晰度。</p>` : ""}
+    ${job.latestRedoError?`<div class="task-feedback"><strong>本次重新生成失败，旧图保留</strong><p>${escapeHtml(readableGenerationError(job.latestRedoError))}</p><small>本轮未交付的积分已解除冻结，明细见生成记录。</small></div>`:""}
     ${renderGenerationAttempts(job)}
     <div class="task-actions task-primary-actions">${job.settled&&job.results.length<job.imageCount&&["grsai","openai"].includes(job.generationProvider)?`${state.data.modelComparison?.enabled?`<label class="retry-model-label">补图模型 <select id="retry-image-model"><option value="gpt-image-2-vip" ${job.generationSettings?.model==='gpt-image-2-vip'?'selected':''}>GPT Image 2 VIP</option><option value="gpt-image-2.6-flare" ${job.generationSettings?.model==='gpt-image-2.6-flare'?'selected':''}>GPT Image 2.6 Flare</option><option value="gpt-image-2.6-sunburst" ${job.generationSettings?.model==='gpt-image-2.6-sunburst'?'selected':''}>GPT Image 2.6 Sunburst</option></select></label>`:''}<button type="button" id="retry-failed-images" class="button">继续补图 · ${job.imageCount-job.results.length} 张</button>`:''}<button type="button" id="reuse-project" class="button button-small">复用资料与素材</button>${!job.settled?'<button type="button" id="cancel-task" class="button button-small">取消排队任务</button>':''}</div>
     ${renderReadableProject(job)}
     <section id="image-comparison"></section>
-    ${job.settled && ["grsai", "openai"].includes(job.generationProvider) ? `<div class="redo-controls"><label>重做图位 <select id="redo-slot">${job.quote.slots.map((slot, i) => `<option value="${i}">${i + 1}. ${escapeHtml(slot)}</option>`).join("")}</select></label><button type="button" id="redo-image" class="button button-small">查看单张费用并重做</button><p class="muted">对某一张效果不满意时，可单独重新生成。新图在任务列表最上方的“重做 · 商品名”任务中查看；旧图仍在当前任务，不会被替换。重做单独计费。</p></div>` : ""}
+
     ${results}
     ${renderReadableResults(job)}
     `;
@@ -1880,6 +1882,24 @@ function bindPhaseControls() {
   });
 }
 function bindTaskActions(job) {
+  const selectDelivery=async(slot,source)=>{await api(`/api/jobs/${job.id}/delivery-version`,{method:'POST',body:JSON.stringify({slotIndex:slot,sourceJobId:source})});await openJob(job.id,false);showToast('已设为交付图，整套下载将采用此版本');};
+  $$('[data-delivery-slot]').forEach(button=>button.onclick=()=>selectDelivery(Number(button.dataset.deliverySlot),button.dataset.sourceJob).catch(e=>showToast(e.message)));
+  $$('[data-version-slot]').forEach(button=>button.onclick=()=>{
+    const slot=Number(button.dataset.versionSlot), versions=job.imageVersions[slot]||[];
+    const dialog=document.createElement('dialog');dialog.className='generation-confirmation version-dialog';
+    dialog.innerHTML=`<h2>图片历史版本</h2><p>选择交付版本后，整套 ZIP 使用该图。旧版本可继续查看和下载。</p><div class="version-grid">${versions.map((v,i)=>`<article><a href="${v.url}" target="_blank" rel="noopener"><img src="${v.url}" alt="版本 ${i+1}"></a><p>版本 ${i+1} · ${escapeHtml(v.modelId||'')}</p><a href="${v.url}" download>下载</a> <button type="button" data-version-source="${v.sourceJobId}">${job.deliveryVersions[slot]===v.sourceJobId||(!job.deliveryVersions[slot]&&i===0)?'当前交付图':'设为交付图'}</button></article>`).join('')}</div><button type="button" data-close-versions>关闭</button>`;
+    document.body.append(dialog);dialog.showModal();dialog.querySelector('[data-close-versions]').onclick=()=>dialog.remove();
+    dialog.querySelectorAll('[data-version-source]').forEach(b=>b.onclick=async()=>{try{await selectDelivery(slot,b.dataset.versionSource);dialog.remove();}catch(e){showToast(e.message);}});
+  });
+  $$('[data-regenerate-slot]').forEach(button=>button.onclick=async()=>{
+    button.disabled=true;
+    try{if(await retryPendingTask())return;const payload={slotIndex:Number(button.dataset.regenerateSlot)};
+      const estimate=await api(`/api/jobs/${job.id}/redo-quote`,{method:'POST',body:JSON.stringify(payload)});
+      if(!await confirmGeneration(estimate,'重新生成：'+estimate.slots[0]))return;
+      await createOnce(`/api/jobs/${job.id}/redo`,payload);state.data=await api('/api/bootstrap');await openJob(job.id,false);showToast('正在原任务生成新版本，旧图保留');
+    }catch(e){showToast(e.message);}finally{button.disabled=false;}
+  });
+
   $("#reuse-project").addEventListener("click", async () => {
     const button = $("#reuse-project");
     if (button.disabled) return;
@@ -1970,26 +1990,7 @@ function bindTaskActions(job) {
       showToast("已在原任务继续补图，已有图片保留");
     } catch(error){showToast(error.message);}finally{button.disabled=false;}
   });
-  $("#redo-image")?.addEventListener("click", async (event) => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    try {
-      if (await retryPendingTask()) return;
-      const payload = { slotIndex: Number($("#redo-slot").value) };
-      const estimate = await api(`/api/jobs/${job.id}/redo-quote`, {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-      if (!(await confirmGeneration(estimate, "仅重做：" + estimate.slots[0])))
-        return;
-      const created = await createOnce(`/api/jobs/${job.id}/redo`, payload);
-      await finishCreatedTask(created, "已创建单张重做任务，原结果全部保留");
-    } catch (e) {
-      showToast(e.message);
-    } finally {
-      button.disabled = false;
-    }
-  });
+
 }
 async function refreshOperations() {
   try {

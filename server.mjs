@@ -290,6 +290,9 @@ export async function buildApp() {
   app.post('/api/jobs/:id/visibility',{preHandler:[authenticate,csrfGuard]},async request=>{
     const restore=request.body?.restore===true;
     if(!restore){
+      const versions=(await db.query("SELECT id,status FROM jobs WHERE parent_job_id=$1 AND user_id=$2 AND settled=FALSE",[request.params.id,request.auth.user.id])).rows;
+      if(versions.some(v=>v.status!=='queued'))throw httpError(409,'任务正在重新生成，不能删除');
+      for(const version of versions)await cancelQueued(db,request.auth.user,version.id);
       const job=(await db.query("SELECT status,settled FROM jobs WHERE id=$1 AND user_id=$2",[request.params.id,request.auth.user.id])).rows[0];
       if(!job)throw httpError(404,"任务不存在");
       if(!job.settled){
@@ -299,6 +302,13 @@ export async function buildApp() {
     }
     const row=(await db.query("UPDATE jobs SET deleted_at=CASE WHEN $3 THEN NULL ELSE NOW() END WHERE id=$1 AND user_id=$2 AND settled=TRUE RETURNING id",[request.params.id,request.auth.user.id,restore])).rows[0];
     if(!row)throw httpError(400,'任务不存在或尚未结束，不能删除');
+    return {ok:true};
+  });
+  app.post('/api/jobs/:id/delivery-version',{preHandler:[authenticate,csrfGuard]},async request=>{
+    const job=await getJob(db,request.auth.user,request.params.id);
+    const index=Number(request.body?.slotIndex);const source=String(request.body?.sourceJobId||'');
+    if(!job||!job.imageVersions?.[index]?.some(v=>v.sourceJobId===source))throw httpError(400,'图片版本不存在');
+    await db.query("UPDATE jobs SET delivery_versions=jsonb_set(delivery_versions,ARRAY[$1::text],to_jsonb($2::text)) WHERE id=$3 AND user_id=$4",[String(index),source,job.id,request.auth.user.id]);
     return {ok:true};
   });
   app.get("/api/jobs/:id", { preHandler: authenticate }, async (request) => {

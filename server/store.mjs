@@ -75,6 +75,7 @@ function mapJob(row) {
     startedAt: row.started_at ? iso(row.started_at) : null,
     completedAt: row.completed_at ? iso(row.completed_at) : null,
     id: row.id,
+    deletedAt:row.deleted_at?iso(row.deleted_at):null,
     projectId: row.project_id,
     productName: row.product_name,
     packId: row.pack_id,
@@ -96,6 +97,7 @@ function mapJob(row) {
     projectSettings: jsonValue(row.project_settings, {}),
     parentJobId: row.parent_job_id || null,
     generationAttempts:jsonValue(row.generation_attempts,[]),
+    deliveryVersions:jsonValue(row.delivery_versions,{}),
     reservedCredits:Number(row.reserved_credits),
     attemptTargetCount:row.attempt_target_count?Number(row.attempt_target_count):null,
     confirmedPlan: jsonValue(row.generation_plan, null),
@@ -297,11 +299,11 @@ export async function bootstrap(db, user) {
         user.id,
       ]),
       db.query(
-        "SELECT * FROM projects WHERE user_id = $1 AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.project_id=projects.id AND j.deleted_at IS NOT NULL) ORDER BY created_at DESC LIMIT 100",
+        "SELECT * FROM projects WHERE user_id = $1 AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.project_id=projects.id AND (j.deleted_at IS NOT NULL OR (j.parent_job_id IS NOT NULL AND j.image_count=1))) ORDER BY created_at DESC LIMIT 100",
         [user.id],
       ),
       db.query(
-        "SELECT * FROM jobs WHERE user_id = $1 AND deleted_at IS NULL ORDER BY COALESCE(last_submitted_at,created_at) DESC,id DESC LIMIT 100",
+        "SELECT * FROM jobs WHERE user_id = $1 AND deleted_at IS NULL AND NOT(parent_job_id IS NOT NULL AND image_count=1) ORDER BY COALESCE(last_submitted_at,created_at) DESC,id DESC LIMIT 100",
         [user.id],
       ),
       db.query(
@@ -327,6 +329,7 @@ export async function bootstrap(db, user) {
     ? `${((Number(counts.completed_jobs) / finished) * 100).toFixed(1)}%`
     : "—";
   const models = user.role === "admin" ? getRuntimeModels() : [];
+  const activeVersions=(await db.query("SELECT parent_job_id,status,progress FROM jobs WHERE user_id=$1 AND parent_job_id IS NOT NULL AND image_count=1 AND settled=FALSE",[user.id])).rows;
   return {
     account: {
       id: user.id,
@@ -353,7 +356,7 @@ export async function bootstrap(db, user) {
     packs: Object.values(PACKS),
     sizePresets: SIZE_PRESETS,
     projects: projectsResult.rows.map(mapProject),
-    jobs: jobsResult.rows.map(mapJob),
+    jobs: jobsResult.rows.map(row=>{const job=mapJob(row);const active=activeVersions.find(c=>c.parent_job_id===job.id);return active?{...job,status:active.status,statusLabel:"单张重做中",settled:false,progress:Number(active.progress)}:job;}),
     ledger: ledgerResult.rows.map((row) => ({
       id: row.id,
       type: row.type,
@@ -724,6 +727,23 @@ export async function getJob(db, user, id) {
       )
     ).rows[0].charged,
   );
+  if(!job.parentJobId){
+    const children=(await db.query("SELECT * FROM jobs WHERE parent_job_id=$1 AND user_id=$2 AND image_count=1 ORDER BY created_at",[id,user.id])).rows.map(mapJob);
+    job.imageVersions={};job.deliveryResults=[];
+    const all=[...job.results.map((r,i)=>({...r,sourceJobId:id,sourceSlotIndex:r.slotIndex??i})),...children.filter(child=>!child.deletedAt).flatMap(child=>child.results.map(r=>({...r,slotIndex:child.projectSettings.redoSlotIndex??0,sourceSlotIndex:r.slotIndex??0,sourceJobId:child.id})))];
+    for(const r of all){const key=r.slotIndex; (job.imageVersions[key]||=[]).push(r);}
+    job.results=Object.entries(job.imageVersions).map(([key,versions])=>{
+      const selected=versions.find(v=>job.deliveryVersions[key]===v.sourceJobId)||versions[0];
+      job.deliveryResults.push(selected);
+      return {...versions.at(-1),selectedSourceJobId:selected.sourceJobId};
+    }).sort((a,b)=>a.slotIndex-b.slotIndex);
+    job.chargedCredits+=Number((await db.query("SELECT COALESCE(-SUM(l.amount),0)::int AS charged FROM credit_ledger l JOIN jobs j ON j.project_id=l.project_id WHERE j.parent_job_id=$1 AND j.user_id=$2 AND j.image_count=1 AND l.type='debit'",[id,user.id])).rows[0].charged);
+    job.generationAttempts.push(...children.flatMap(c=>c.generationAttempts.map(a=>({...a,kind:'重做',slot:c.quote.slots[0]}))));
+    const latest=children.filter(c=>!c.deletedAt).at(-1);
+    if(latest?.settled && !latest.results.length)job.latestRedoError=latest.errorMessage||"本次重新生成失败，旧版本保留";
+    const active=children.find(c=>!c.settled);
+    if(active){job.settled=false;job.status=active.status;job.statusLabel='单张重做中';job.progress=active.progress;}
+  }
   return job;
 }
 

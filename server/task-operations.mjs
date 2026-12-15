@@ -217,6 +217,10 @@ export async function redoTask(db, user, id, input, create = false) {
     if(replay.rows[0]?.retry_request_key===input.requestKey)return {job:source,replayed:true};
   }
   if (!source) throw clientError("任务不存在", 404);
+  if(create && input.retryFailed!==true && input.requestKey){
+    const existing=(await db.query("SELECT id FROM jobs WHERE user_id=$1 AND request_key=$2 AND parent_job_id=$3",[user.id,input.requestKey,source.parentJobId||id])).rows[0];
+    if(existing)return {job:source,replayed:true};
+  }
   if (!source.settled) throw clientError("原任务结束后才能重做单张");
   const retryFailed = input.retryFailed === true;
   const delivered = new Set((source.results || []).map(r => r.slotIndex ?? Number(r.id?.split("-").at(-1))-1));
@@ -270,13 +274,15 @@ export async function redoTask(db, user, id, input, create = false) {
     });
     return {job:await getJob(db,user,id)};
   }
-  return createProject(db, user, payload, {
-    parentJobId: id,
+  const created=await createProject(db, user, payload, {
+    parentJobId: source.parentJobId||id,
     redoSlotIndex: snapshot.redoSlotIndex ?? index,
     redoSlots: indexes.map(i=>source.quote.slots[i]),
     redoSlotIndexes: indexes.map(i=>snapshot.redoSlotIndexes?.[i] ?? snapshot.redoSlotIndex ?? i),
     confirmedPlan: source.confirmedPlan ? { ...source.confirmedPlan, slots: indexes.map(i=>source.confirmedPlan.slots[i]) } : null,
   });
+  await db.query("UPDATE jobs SET last_submitted_at=NOW() WHERE id=$1",[source.parentJobId||id]);
+  return {...created,job:await getJob(db,user,source.parentJobId||id)};
 }
 export async function saveQualitySample(db, user, id, input) {
   const job = await getJob(db, user, id);

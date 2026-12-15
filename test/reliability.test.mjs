@@ -275,10 +275,21 @@ test("中间图失败仍保留后续成功图，下载索引和ZIP正确，找�
     { slotIndex: 2, requestKey: "redo-idempotent-request-001" },
     true,
   );
-  assert.equal(redo.job.parentJobId, a.job.id);
-  assert.equal(redo.job.projectSettings.redoSlotIndex, 2);
-  assert.equal((await row(a.job.id)).results.length, 3);
-  await cancelQueued(db, user, redo.job.id);
+  assert.equal(redo.job.id,a.job.id);
+  const child=(await db.query("SELECT * FROM jobs WHERE parent_job_id=$1 ORDER BY created_at DESC LIMIT 1",[a.job.id])).rows[0];
+  assert.equal(child.project_settings.redoSlotIndex,2);
+  await processGeneration(db,child,client);
+  const combined=await getJob(db,user,a.job.id);
+  assert.equal(combined.results.length,3);
+  assert.equal(combined.imageVersions[2].length,2);
+  assert.equal(combined.results.find(r=>r.slotIndex===2).sourceJobId,child.id);
+  assert.equal(combined.deliveryResults.find(r=>r.slotIndex===2).sourceJobId,a.job.id);
+  await db.query("UPDATE jobs SET delivery_versions=$1::jsonb WHERE id=$2",[JSON.stringify({2:child.id}),a.job.id]);
+  const selected=await getJob(db,user,a.job.id);
+  assert.equal(selected.deliveryResults.find(r=>r.slotIndex===2).sourceJobId,child.id);
+  const {resultArchive}=await import('../server/result-archive.mjs');
+  const versionArchive=await resultArchive(selected,user.id);for await(const chunk of versionArchive){};
+  assert.equal((await row(a.job.id)).results.length,3);
   await assert.rejects(
     saveQualitySample(db, user, a.job.id, { category: "五金" }),
     /先保存/,
