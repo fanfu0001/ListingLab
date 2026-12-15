@@ -769,3 +769,6 @@ small { font-size: 14px; }
 .job-menu button{width:100%;border:0;background:white;color:#b65349;padding:9px 12px;text-align:left;font-size:14px;border-radius:5px;cursor:pointer}
 .job-menu button:hover{background:#fff4f1}
 .job-menu button:disabled{color:#999;cursor:not-allowed}
+
+.task-list-panel,.job-list,.job-row,.job-open{min-width:0;box-sizing:border-box}.job-row{width:auto}.job-open{max-width:100%;overflow:hidden}.job-row header strong{display:block;min-width:0;max-width:100%}.job-meta>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
