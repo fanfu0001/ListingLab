@@ -95,6 +95,9 @@ function mapJob(row) {
     acceptance: jsonValue(row.acceptance, null),
     projectSettings: jsonValue(row.project_settings, {}),
     parentJobId: row.parent_job_id || null,
+    generationAttempts:jsonValue(row.generation_attempts,[]),
+    reservedCredits:Number(row.reserved_credits),
+    attemptTargetCount:row.attempt_target_count?Number(row.attempt_target_count):null,
     confirmedPlan: jsonValue(row.generation_plan, null),
     results: jsonValue(row.results, []).map((result) => ({
       ...result,

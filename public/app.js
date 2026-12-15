@@ -1103,6 +1103,20 @@ async function openJob(jobId, updateHistory = true) {
 }
 
 const comparisonSelection = new Map();
+function readableGenerationError(error){
+  const text=String(error||'');
+  if(/generate failed/i.test(text))return '生图服务商返回生成失败，未提供具体原因。';
+  if(/timeout|timed out|超时/i.test(text))return '等待生图服务响应超时。';
+  if(/429|rate.limit/i.test(text))return '生图服务请求过多或额度受限。';
+  if(/content|moderation|safety/i.test(text))return '生图服务未通过内容检查。';
+  return text||'未收到可交付图片，具体原因待核查。';
+}
+function renderGenerationAttempts(job){
+  const attempts=job.generationAttempts||[];
+  if(!attempts.length && !job.settled)return '';
+  const records=attempts.length?attempts:[{requested:job.imageCount,delivered:job.results.length,reserved:job.reservedCredits||job.quote.total,charged:job.chargedCredits||0,released:Math.max(0,(job.reservedCredits||job.quote.total)-(job.chargedCredits||0)),error:job.errorMessage}];
+  return `<details class="panel"><summary>生成记录与积分 · ${records.length} 次</summary>${records.map((a,i)=>`<div class="panel"><strong>第 ${i+1} 次${i?'补图':'生成'}</strong><p>${a.completedAt?escapeHtml(new Date(a.completedAt).toLocaleString()):''} · 请求 ${a.requested} 张，成功 ${a.delivered} 张</p><p>预留 ${a.reserved} 积分 · 实际扣除 ${a.charged} 积分 · 已退回可用积分 ${a.released} 积分（解除冻结）</p>${a.error?`<p>失败原因：${escapeHtml(readableGenerationError(a.error))}</p>`:''}</div>`).join('')}</details>`;
+}
 function renderJobDetail(job) {
   const pack = getPack(job.packId);
   const dimensions = job.dimensionPlan || job.quote?.dimensionPlan;
@@ -1133,12 +1147,13 @@ function renderJobDetail(job) {
     <div class="progress-card">
       <div class="progress-head"><strong>${escapeHtml(job.statusLabel || statusCopy[job.status])}</strong><span>${job.progress}%</span></div>
       <div class="progress-bar"><i style="width:${job.progress}%"></i></div>
-      <p class="muted">${job.settled ? (job.chargedCredits !== undefined ? `已交付 ${job.results.length} 张 · 实际扣除 ${formatNumber(job.chargedCredits)} 积分 · 本任务预留已解除` : "任务已结算，实际扣分请查看积分流水") : `预计 ${job.quote.imageCount} 张 · 预留 ${formatNumber(job.quote.total)} 积分，按成功张数结算`}</p>
+      <p class="muted">${job.settled ? (job.chargedCredits !== undefined ? `已交付 ${job.results.length} 张 · 实际扣除 ${formatNumber(job.chargedCredits)} 积分 · 本任务预留已解除` : "任务已结算，实际扣分请查看积分流水") : `本轮预计 ${job.attemptTargetCount||job.quote.imageCount} 张 · 预留 ${formatNumber(job.reservedCredits??job.quote.total)} 积分，按成功张数结算`}</p>
       <p class="muted">最终尺寸：${escapeHtml(dimensionLabel)}</p>
       ${["grsai", "openai"].includes(job.generationProvider) ? `<p class="muted">${escapeHtml(job.generationSettings?.note || "旧版任务：1024×1024、low 生成后适配")}</p><p class="muted">${escapeHtml(job.generationSettings?.waitEstimate || "")}</p>` : dimensions?.note ? `<p class="muted">${escapeHtml(dimensions.note)}</p>` : ""}
     </div>
     ${job.results?.some((result) => result.sizeMatched === false) ? `<p class="generation-size-warning">服务商返回像素与请求画布不同，系统已适配交付尺寸。请展开生成记录核对实际像素，并检查构图和清晰度。</p>` : ""}
-    ${job.errorMessage ? `<p class="muted">${escapeHtml(job.errorMessage)}</p>` : ""}
+    ${job.settled && job.errorMessage ? `<p class="muted">失败原因：${escapeHtml(readableGenerationError(job.errorMessage))}</p><p class="muted">本次已退回 ${formatNumber(job.generationAttempts?.at(-1)?.released ?? Math.max(0,(job.reservedCredits||job.quote.total)-(job.chargedCredits||0)))} 积分到可用余额（解除冻结）。成功交付部分按记录扣分。</p>` : ""}
+    ${renderGenerationAttempts(job)}
     <section id="image-comparison"></section>
     <div class="task-actions"><button type="button" id="reuse-project" class="button button-small">复用资料与素材</button>${!job.settled ? '<button type="button" id="cancel-task" class="button button-small">取消未提交的排队任务</button>' : ""}</div>
     ${job.settled && job.results.length < job.imageCount && ["grsai","openai"].includes(job.generationProvider) ? `<div class="task-actions"><button type="button" id="retry-failed-images" class="button">继续生成失败图片（${job.imageCount-job.results.length} 张）</button><p class="muted">仅补未交付图位，已成功图片保留；提交前确认积分。</p></div>` : ""}
@@ -1915,7 +1930,9 @@ function bindTaskActions(job) {
       const estimate=await api(`/api/jobs/${job.id}/redo-quote`,{method:"POST",body:JSON.stringify(payload)});
       if(!await confirmGeneration(estimate,"继续生成未交付图片"))return;
       const created=await createOnce(`/api/jobs/${job.id}/redo`,payload);
-      await finishCreatedTask(created,"已创建补图任务，原成功图片保留");
+      state.data=await api("/api/bootstrap");
+      await openJob(created.job.id);
+      showToast("已在原任务继续补图，已有图片保留");
     } catch(error){showToast(error.message);}finally{button.disabled=false;}
   });
   $("#redo-image")?.addEventListener("click", async (event) => {

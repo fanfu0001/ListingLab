@@ -241,10 +241,13 @@ test("中间图失败仍保留后续成功图，下载索引和ZIP正确，找�
   const missingQuote=await redoTask(db,user,a.job.id,{retryFailed:true});
   assert.equal(missingQuote.imageCount,1);
   const retryJob=await redoTask(db,user,a.job.id,{retryFailed:true,requestKey:"retry-missing-request-001"},true);
-  assert.deepEqual(retryJob.job.projectSettings.redoSlotIndexes,[1]);
-  assert.equal(retryJob.job.imageCount,1);
-  assert.equal(retryJob.job.quote.slots[0],a.job.quote.slots[1]);
-  await cancelQueued(db,user,retryJob.job.id);
+  assert.equal(retryJob.job.id,a.job.id);
+  assert.equal(retryJob.job.imageCount,3);
+  assert.equal(retryJob.job.results.length,2);
+  assert.equal(retryJob.job.generationAttempts.length,1);
+  await db.query("INSERT INTO supplier_tasks(job_id,slot_index,state,supplier_id,result_url) VALUES($1,1,'download_pending','recovered-task-002','https://file1.aitohumanize.com/recover.png')",[a.job.id]);
+  const replay=await redoTask(db,user,a.job.id,{retryFailed:true,requestKey:"retry-missing-request-001"},true);
+  assert.equal(replay.replayed,true);
   const balance = Number((await wallet()).balance);
   await processGeneration(db, await row(a.job.id), client, { recovery: true });
   assert.equal(submits, 3);
@@ -253,7 +256,8 @@ test("中间图失败仍保留后续成功图，下载索引和ZIP正确，找�
   assert.equal(timing.timingVersion,2);
   assert.ok(Date.parse(timing.savedAt)>=Date.parse(timing.submittedAt));
   assert.ok(Math.abs(timing.elapsedMs-(Date.parse(timing.savedAt)-Date.parse(timing.submittedAt)))<1000);
-  assert.equal(Number((await wallet()).balance), balance);
+  assert.equal(Number((await wallet()).balance), balance-missingQuote.total);
+  assert.equal((await getJob(db,user,a.job.id)).generationAttempts.length,2);
   const job = await getJob(db, user, a.job.id);
   assert.equal(job.supplierTasks.length, 3);
   const estimate = await redoTask(db, user, a.job.id, { slotIndex: 2 });

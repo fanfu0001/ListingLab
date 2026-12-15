@@ -158,6 +158,10 @@ export async function migrateDatabase(db) {
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS request_hash TEXT;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS project_settings JSONB NOT NULL DEFAULT '{}'::jsonb;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS parent_job_id TEXT;
+    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS generation_attempts JSONB NOT NULL DEFAULT '[]'::jsonb;
+    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS attempt_base_count INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS attempt_target_count INTEGER;
+    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS retry_request_key TEXT;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS lease_owner TEXT;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ;
     ALTER TABLE jobs ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;

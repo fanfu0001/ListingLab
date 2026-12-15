@@ -212,6 +212,10 @@ export async function handleTask(db, actor, id, input, client = undefined) {
 }
 export async function redoTask(db, user, id, input, create = false) {
   const source = await getJob(db, user, id);
+  if(create && input.retryFailed===true && input.requestKey){
+    const replay=await db.query("SELECT retry_request_key FROM jobs WHERE id=$1 AND user_id=$2",[id,user.id]);
+    if(replay.rows[0]?.retry_request_key===input.requestKey)return {job:source,replayed:true};
+  }
   if (!source) throw clientError("任务不存在", 404);
   if (!source.settled) throw clientError("原任务结束后才能重做单张");
   const retryFailed = input.retryFailed === true;
@@ -242,6 +246,30 @@ export async function redoTask(db, user, id, input, create = false) {
   if (!create) return estimate;
   if (!["grsai", "openai"].includes(source.generationProvider))
     throw clientError("演示任务不提供付费重做，请复用设置新建任务");
+  if(retryFailed){
+    if(!/^[A-Za-z0-9_-]{16,100}$/.test(input.requestKey||""))throw clientError("提交编号格式无效");
+    await db.transaction(async tx=>{
+      const wallet=(await tx.query("SELECT balance,frozen FROM wallets WHERE user_id=$1 FOR UPDATE",[user.id])).rows[0];
+      const current=(await tx.query("SELECT * FROM jobs WHERE id=$1 AND user_id=$2 FOR UPDATE",[id,user.id])).rows[0];
+      if(current.retry_request_key===input.requestKey)return;
+      if(!current.settled)throw clientError("任务正在生成，请勿重复补图");
+      const control=(await tx.query("SELECT * FROM queue_control WHERE id=1")).rows[0];
+      if(control.paused)throw clientError("管理员已暂停新任务",503);
+      const pending=Number((await tx.query("SELECT COUNT(*)::int AS n FROM jobs WHERE user_id=$1 AND settled=FALSE",[user.id])).rows[0].n);
+      if(pending>=control.per_user_limit)throw clientError("未结束任务已达上限",429);
+      if(Number(wallet.balance)-Number(wallet.frozen)<estimate.total)throw clientError("积分不足");
+      let history=json(current.generation_attempts)||[];
+      if(!history.length){
+        const charged=source.chargedCredits||0;
+        history=[{startedAt:current.started_at||current.created_at,completedAt:current.completed_at,requested:source.imageCount,delivered:source.results.length,reserved:Number(current.reserved_credits),charged,released:Number(current.reserved_credits)-charged,error:current.error_message}];
+      }
+      await tx.query("UPDATE wallets SET frozen=frozen+$1 WHERE user_id=$2",[estimate.total,user.id]);
+      await tx.query("DELETE FROM supplier_tasks WHERE job_id=$1 AND slot_index=ANY($2::int[])",[id,indexes]);
+      await tx.query("UPDATE jobs SET settled=FALSE,status='queued',status_label='补图排队中',progress=8,reserved_credits=$1,attempt_base_count=$2,attempt_target_count=$3,retry_request_key=$4,generation_attempts=$5::jsonb,error_message='',started_at=NULL,completed_at=NULL,lease_owner=NULL,lease_until=NULL,next_attempt_at=NOW() WHERE id=$6",[estimate.total,source.results.length,indexes.length,input.requestKey,JSON.stringify(history),id]);
+      await tx.query("UPDATE projects SET status='queued' WHERE id=$1",[source.projectId]);
+    });
+    return {job:await getJob(db,user,id)};
+  }
   return createProject(db, user, payload, {
     parentJobId: id,
     redoSlotIndex: snapshot.redoSlotIndex ?? index,

@@ -30,7 +30,7 @@ export async function settleGeneration(db, row, results, error = "") {
     const reserved = Number(row.reserved_credits);
     const charge = Math.min(
       reserved,
-      Math.round((reserved * results.length) / Number(row.image_count)),
+      Math.round((reserved * Math.max(0,results.length-Number(row.attempt_base_count||0))) / Number(row.attempt_target_count||row.image_count)),
     );
     const status =
       results.length === Number(row.image_count) ? "completed" : "failed";
@@ -48,6 +48,8 @@ export async function settleGeneration(db, row, results, error = "") {
       "UPDATE jobs SET status = $1, status_label = $2, progress = 100, results = $3::jsonb, error_message = $4 WHERE id = $5",
       [status, label, JSON.stringify(results), error, row.id],
     );
+    const attempt={startedAt:row.started_at||row.created_at,completedAt:new Date().toISOString(),requested:Number(row.attempt_target_count||row.image_count),delivered:Math.max(0,results.length-Number(row.attempt_base_count||0)),reserved,charged:charge,released:reserved-charge,error};
+    await tx.query("UPDATE jobs SET generation_attempts=generation_attempts || $1::jsonb WHERE id=$2",[JSON.stringify([attempt]),row.id]);
     await tx.query("UPDATE projects SET status = $1 WHERE id = $2", [
       status,
       row.project_id,
@@ -59,7 +61,7 @@ export async function settleGeneration(db, row, results, error = "") {
           createId("led"),
           row.user_id,
           -charge,
-          `${row.product_name} · 实际交付 ${results.length} 张`,
+          `${row.product_name} · 本轮交付 ${Math.max(0,results.length-Number(row.attempt_base_count||0))} 张`,
           row.project_id,
         ],
       );
