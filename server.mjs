@@ -16,7 +16,7 @@ import {
 import { analyzeMaterials, reuseMaterialAnalysis } from "./server/material-analysis.mjs";
 import { paidAnalysis } from "./server/analysis-billing.mjs";
 import {simulateRecharge,simulatedRechargeEnabled,RECHARGE_PACKS} from './server/recharge.mjs';
-import {saveDraft,getDraft,draftIdentity,distinctDrafts} from './server/drafts.mjs';
+import {saveDraft,getDraft,draftIdentity,distinctDrafts,pruneSubmittedDrafts} from './server/drafts.mjs';
 import {clientError} from './server/errors.mjs';
 import { assertProductionReady, deploymentReadiness, generationUsage } from "./server/readiness.mjs";
 import { resultArchive } from "./server/result-archive.mjs";
@@ -217,7 +217,7 @@ export async function buildApp() {
 
   app.get('/api/recharge/packs',{preHandler:authenticate},async()=>({enabled:simulatedRechargeEnabled(),packs:RECHARGE_PACKS}));
   app.get('/api/project-draft',{preHandler:authenticate},async request=>getDraft(db,request.auth.user));
-  app.get('/api/project-draft/archives',{preHandler:authenticate},async request=>({drafts:distinctDrafts((await db.query('SELECT id,payload,created_at FROM project_draft_archives WHERE user_id=$1 ORDER BY created_at DESC',[request.auth.user.id])).rows).slice(0,30)}));
+  app.get('/api/project-draft/archives',{preHandler:authenticate},async request=>{await pruneSubmittedDrafts(db,request.auth.user);return {drafts:distinctDrafts((await db.query("SELECT id,payload,created_at FROM project_draft_archives WHERE user_id=$1 AND COALESCE(payload->>'completed','false')!='true' ORDER BY created_at DESC",[request.auth.user.id])).rows).slice(0,30)};});
   app.post('/api/project-draft/archive',{preHandler:[authenticate,csrfGuard]},async request=>{
     const current=await getDraft(db,request.auth.user);
     if(current.pending)throw clientError('分析正在进行，请等待结果后再新建项目');

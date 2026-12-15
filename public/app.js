@@ -643,9 +643,13 @@ async function uploadReferences(fileList) {
 }
 
 async function finishCreatedTask(created, message) {
+  if(!created.job.parentJobId){
   clearTimeout(draftTimer);draftTimer=null; draftVersion++; draftReady=false;
+  pendingDraftChoice=null;
   await api('/api/project-draft',{method:'PUT',body:JSON.stringify({completed:true,submitted:true,referenceIds:[]})}).catch(()=>{});
   localStorage.removeItem('listinglab-draft-'+state.data.account.id);
+  resetProjectDraft();
+  }
   state.currentJobId = created.job.id;
   state.data = await api("/api/bootstrap");
   renderAll();
@@ -1383,8 +1387,12 @@ function draftPayload() {
   const valid=state.analysis?.signature===materialSignature();
   return {draftOriginId,fields:draftFields(),settings:Object.fromEntries(['selectedPack','imageCount','sizePresetId','targetWidth','targetHeight','quality','generationMode','createMode'].map(key=>[key,state[key]])),analysis:valid?state.analysis:null,analysisMode:$('#analysis-mode')?.checked?'plan':'standard',edits:valid?state.analysis.slots.map((slot,i)=>({title:$(`[data-plan-title="${i}"]`)?.value||slot.title,direction:$(`[data-plan-direction="${i}"]`)?.value||slot.direction})):[],referenceIds:state.reuseReferences.map(r=>r.id),pendingAnalysisRequestId,clientSavedAt:new Date().toISOString()};
 }
+function draftHasContent(p) {
+  return p&&!p.completed&&(p.analysis||p.pendingAnalysisRequestId||p.referenceIds?.length||p.quickFiles?.length||Object.entries(p.fields||{}).some(([key,value])=>['product-name','category','audience','selling-points','product-dimensions','product-material','product-package','product-certifications','analysis-notes','quick-product-name'].includes(key)&&String(value||'').trim()));
+}
 function queueDraftSave() {
   if(!draftReady||!state.data)return;
+  draftOriginId ||= crypto.randomUUID();
   const payload=draftPayload();
   try {localStorage.setItem('listinglab-draft-'+state.data.account.id,JSON.stringify(payload));} catch {}
   clearTimeout(draftTimer); const version=++draftVersion;
@@ -1393,6 +1401,11 @@ function queueDraftSave() {
 }
 async function persistProjectDraft(version=++draftVersion) {
   if(!draftReady)return;
+  if(!draftHasContent(draftPayload())&&!$('#reference-files').files.length&&!$('#quick-reference-files').files.length){
+    draftBusy++;
+    try{await api('/api/project-draft',{method:'PUT',body:JSON.stringify({completed:true,referenceIds:[],clientSavedAt:new Date().toISOString()})});localStorage.removeItem('listinglab-draft-'+state.data.account.id);$('#draft-status').textContent='尚未填写资料，空白表单不保存为草稿';}finally{draftBusy--;}
+    return;
+  }
   draftBusy++;
   try {
     const standard=await uploadReferences($('#reference-files').files);
@@ -1440,7 +1453,7 @@ async function renderDraftBoard() {
   $('#drafts-board').textContent='正在加载草稿…';
   if(draftReady&&!draftBusy){clearTimeout(draftTimer);draftTimer=null;await persistProjectDraft(++draftVersion);}
   const [history,current]=await Promise.all([api('/api/project-draft/archives'),api('/api/project-draft')]);
-  const meaningful=p=>p&&!p.completed&&(p.analysis||p.referenceIds?.length||p.quickFiles?.length||p.fields?.['product-name']||p.fields?.category||p.fields?.['selling-points']||p.fields?.['quick-product-name']);
+  const meaningful=draftHasContent;
   const allItems=[...(meaningful(current.draft)?[{id:'current',payload:current.draft,created_at:current.updatedAt||current.draft.clientSavedAt}]:[]),...history.drafts.filter(item=>meaningful(item.payload))];
   const seenDrafts=new Set();
   const items=allItems.filter(item=>{const p=item.payload;const key=p.analysis?.id?'analysis:'+p.analysis.id:p.draftOriginId?'draft:'+p.draftOriginId:JSON.stringify({fields:p.fields||{},refs:p.referenceIds||[],quick:p.quickFiles||[],settings:p.settings||{}});if(seenDrafts.has(key))return false;seenDrafts.add(key);return true;});
@@ -1466,8 +1479,8 @@ async function restoreProjectDraft(acceptedResult) {
   let local;
   try {local=JSON.parse(localStorage.getItem('listinglab-draft-'+state.data.account.id)||'null');}catch{}
   let saved=result.draft;
-  if(local&&(!saved||!saved.clientSavedAt||local.clientSavedAt>saved.clientSavedAt))saved={...local,referenceIds:result.draft?.referenceIds||local.referenceIds,analysis:result.draft?(result.recovered?result.draft.analysis:result.draft.analysis?local.analysis:null):local.analysis};
-  if(saved&&!saved.completed&&!acceptedResult&&!result.pending){const choice={...result,draft:saved};if(readRoute().view==='create')chooseProjectDraft(choice);else pendingDraftChoice=choice;return;}
+  if(local&&!saved?.completed&&(!saved||!saved.clientSavedAt||local.clientSavedAt>saved.clientSavedAt))saved={...local,referenceIds:result.draft?.referenceIds||local.referenceIds,analysis:result.draft?(result.recovered?result.draft.analysis:result.draft.analysis?local.analysis:null):local.analysis};
+  if(draftHasContent(saved)&&!acceptedResult&&!result.pending){const choice={...result,draft:saved};if(readRoute().view==='create')chooseProjectDraft(choice);else pendingDraftChoice=choice;return;}
   if(saved&&!saved.completed) {
     draftOriginId=saved.draftOriginId||null;
     pendingAnalysisRequestId=result.pending?saved.pendingAnalysisRequestId:null;
@@ -1532,6 +1545,7 @@ function pendingKey() {
   return "listinglab-submission-" + state.data.account.id;
 }
 async function createOnce(route, payload) {
+  if(route==='/api/projects')payload={...payload,draftOriginId:draftOriginId||=crypto.randomUUID()};
   const prior = sessionStorage.getItem(pendingKey());
   const pending = prior
     ? JSON.parse(prior)

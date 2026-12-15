@@ -1,5 +1,8 @@
 import {validateUserUploads} from './uploads.mjs';
 import {clientError} from './errors.mjs';
+export function hasDraftContent(p) {
+  return Boolean(p&&!p.completed&&(p.analysis||p.pendingAnalysisRequestId||p.referenceIds?.length||p.quickFiles?.length||Object.entries(p.fields||{}).some(([key,value])=>['product-name','category','audience','selling-points','product-dimensions','product-material','product-package','product-certifications','analysis-notes','quick-product-name'].includes(key)&&String(value||'').trim())));
+}
 
 export function draftIdentity(payload) {
   if(payload.analysis?.id)return 'analysis:'+payload.analysis.id;
@@ -10,6 +13,24 @@ export function distinctDrafts(items) {
   const seen=new Set();
   return items.filter(item=>{const key=draftIdentity(item.payload);if(seen.has(key))return false;seen.add(key);return true;});
 }
+export async function pruneSubmittedDrafts(db,user) {
+  const active=(await db.query('SELECT payload FROM project_drafts WHERE user_id=$1',[user.id])).rows[0]?.payload;
+  const archives=(await db.query('SELECT id,payload,created_at FROM project_draft_archives WHERE user_id=$1',[user.id])).rows;
+  const jobs=(await db.query('SELECT id,created_at,product_name,project_settings,reference_upload_ids FROM jobs WHERE user_id=$1',[user.id])).rows;
+  const match=(p,created)=>{
+    if(!p||p.completed)return false;
+    const refs=[...(p.referenceIds||[]),...(p.quickFiles||[]).map(f=>f.id)].sort();
+    return jobs.some(j=>{
+      if(p.draftOriginId&&j.project_settings?.draftOriginId===p.draftOriginId)return true;
+      if(j.project_settings?.draftOriginId)return false;
+      const at=p.clientSavedAt||created;
+      const name=p.fields?.['product-name']||p.analysis?.productName;
+      return refs.length&&name===j.product_name&&at&&new Date(at)<=new Date(j.created_at)&&JSON.stringify(refs)===JSON.stringify([...(j.reference_upload_ids||[])].sort());
+    });
+  };
+  if(match(active))await db.query("UPDATE project_drafts SET payload=$2::jsonb,updated_at=NOW() WHERE user_id=$1",[user.id,JSON.stringify({completed:true,submitted:true,referenceIds:[],clientSavedAt:new Date().toISOString()})]);
+  for(const item of archives)if(match(item.payload,item.created_at))await db.query("UPDATE project_draft_archives SET payload=jsonb_set(payload,'{completed}','true'::jsonb) WHERE id=$1 AND user_id=$2",[item.id,user.id]);
+}
 
 export async function saveDraft(db,user,payload) {
   if(!payload||typeof payload!=='object'||Array.isArray(payload)||JSON.stringify(payload).length>180000)throw clientError('草稿内容无效或过大');
@@ -17,6 +38,7 @@ export async function saveDraft(db,user,payload) {
   await validateUserUploads(db,user.id,ids);
   await validateUserUploads(db,user.id,(payload.quickFiles||[]).map(file=>file.id));
   if(!payload.clientSavedAt)payload={...payload,clientSavedAt:new Date().toISOString()};
+  if(!payload.completed&&!hasDraftContent(payload))payload={completed:true,referenceIds:[],clientSavedAt:payload.clientSavedAt};
   if(payload.completed&&payload.submitted){
     const previous=(await db.query('SELECT payload FROM project_drafts WHERE user_id=$1',[user.id])).rows[0]?.payload;
     if(previous?.draftOriginId)await db.query("UPDATE project_draft_archives SET payload=jsonb_set(payload,'{completed}','true'::jsonb) WHERE user_id=$1 AND (id=$2 OR payload->>'draftOriginId'=$2)",[user.id,previous.draftOriginId]);
@@ -26,8 +48,10 @@ export async function saveDraft(db,user,payload) {
   return {saved:true};
 }
 export async function getDraft(db,user) {
+  await pruneSubmittedDrafts(db,user);
   const saved=(await db.query('SELECT payload,updated_at FROM project_drafts WHERE user_id=$1',[user.id])).rows[0];
   let draft=saved?.payload || null;
+  if(draft&&!hasDraftContent(draft))draft={...draft,completed:true};
   let recovered=false;
   let pending=false;
   if(!draft?.analysis && !draft?.completed && (!draft || draft.pendingAnalysisRequestId || draft.referenceIds?.length)) {
@@ -45,7 +69,8 @@ export async function getDraft(db,user) {
   if(!draft)return {draft:null,pending};
   if(draft.analysis?.id) {
     const own=(await db.query('SELECT id,project_id FROM material_analyses WHERE id=$1 AND user_id=$2',[draft.analysis.id,user.id])).rows[0];
-    if(!own||own.project_id)draft={...draft,analysis:null};
+    if(!own)draft={...draft,analysis:null};
+    else if(own.project_id)draft={completed:true,submitted:true,referenceIds:[],clientSavedAt:new Date().toISOString()};
   }
   const uploads=await validateUserUploads(db,user.id,draft.referenceIds||[]);
   return {draft, recovered,pending,updatedAt:saved?.updated_at,references:uploads.map(u=>({id:u.id,name:u.original_name,url:`/api/uploads/${encodeURIComponent(u.id)}/content`}))};

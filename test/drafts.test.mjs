@@ -6,7 +6,7 @@ import sharp from 'sharp';
 process.env.DATABASE_DIR=path.join(tmpdir(),'listinglab-drafts-'+Date.now());
 process.env.UPLOAD_DIR=path.join(process.env.DATABASE_DIR,'uploads');
 const {getDb}=await import('../server/db.mjs');
-const {saveDraft,getDraft,distinctDrafts}=await import('../server/drafts.mjs');
+const {saveDraft,getDraft,distinctDrafts,hasDraftContent}=await import('../server/drafts.mjs');
 const {saveUserUploads}=await import('../server/uploads.mjs');
 test('资料、图片和编辑方案按账号保存；丢失的付费分析免费找回，旧保存不覆盖新草稿',async()=>{
  const db=await getDb();const user=(await db.query("SELECT * FROM users WHERE role='admin'")).rows[0];
@@ -16,6 +16,8 @@ test('资料、图片和编辑方案按账号保存；丢失的付费分析免�
  await db.query("INSERT INTO material_analyses(id,user_id,upload_ids,plan) VALUES('draft-analysis',$1,$2::jsonb,$3::jsonb)",[user.id,JSON.stringify([image.id]),JSON.stringify(plan)]);
  await db.query("INSERT INTO analysis_requests(id,user_id,credits,status,result) VALUES($1,$2,10,'completed',$3::jsonb)",[user.id+':paid-request',user.id,JSON.stringify({id:'draft-analysis',billing:{credits:10}})]);
  const balance=Number((await db.query('SELECT balance FROM wallets WHERE user_id=$1',[user.id])).rows[0].balance);
+ assert.equal(hasDraftContent({fields:{'product-name':'   ',marketplace:'美国站','generation-quality':'low'}}),false);
+ assert.equal(hasDraftContent({fields:{category:'行李箱配件'}}),true);
  const recovered=await getDraft(db,user);
  assert.equal(recovered.recovered,true);assert.equal(recovered.draft.analysis.id,'draft-analysis');assert.equal(recovered.references[0].id,image.id);
  const payload={fields:{'product-name':'顾客填写'},referenceIds:[image.id],analysis:{...plan,id:'draft-analysis'},edits:[{title:'改过的标题',direction:'改过的要求'}],clientSavedAt:'2026-12-13T10:00:00.000Z'};
@@ -49,8 +51,17 @@ test('资料、图片和编辑方案按账号保存；丢失的付费分析免�
  await saveDraft(db,user,{...payload,draftOriginId:history.drafts[0].id,clientSavedAt:new Date().toISOString()});
  await saveDraft(db,user,{completed:true,submitted:true,referenceIds:[]});
  const submitted=(await app.inject({url:'/api/project-draft/archives',headers:{cookie}})).json();
- assert.equal(submitted.drafts[0].payload.completed,true);
+ assert.equal(submitted.drafts.length,0);
  assert.equal((await app.inject({url:'/api/project-draft/archives'})).statusCode,401);
  assert.equal(Number((await db.query('SELECT balance FROM wallets WHERE user_id=$1',[user.id])).rows[0].balance),balance);
+ const {createProject}=await import('../server/store.mjs');
+ await saveDraft(db,user,{...payload,draftOriginId:'draft-submit-regression',clientSavedAt:new Date().toISOString()});
+ const generated=await createProject(db,user,{productName:'顾客填写',packId:'main1',imageCount:1,targetWidth:1024,targetHeight:1024,referenceUploadIds:[image.id],draftOriginId:'draft-submit-regression',requestKey:'draft-submit-regression-001'});
+ assert.equal((await getDraft(db,user)).draft.completed,true,'提交成功后不再提醒恢复草稿');
+ await db.query("UPDATE jobs SET project_settings=project_settings-'draftOriginId' WHERE id=$1",[generated.job.id]);
+ await db.query('UPDATE project_drafts SET payload=$2::jsonb WHERE user_id=$1',[user.id,JSON.stringify({...payload,clientSavedAt:'2026-12-13T10:00:00.000Z'})]);
+ assert.equal((await getDraft(db,user)).draft.completed,true,'旧版已提交草稿按商品素材时间识别移出');
+ await saveDraft(db,user,{fields:{'product-name':' ',marketplace:'美国站'},referenceIds:[],clientSavedAt:new Date().toISOString()});
+ assert.equal((await getDraft(db,user)).draft.completed,true,'空白或只含默认选项的表单不是草稿');
  await app.close();await db.close();
 });

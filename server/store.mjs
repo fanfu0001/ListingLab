@@ -526,6 +526,7 @@ export async function createProject(db, user, input, options = {}) {
     generationMode: projectQuote.generationSettings.mode,
     referenceUploadIds,
     redoSlotIndex: options.redoSlotIndex,
+    draftOriginId:typeof input.draftOriginId==='string'?input.draftOriginId.slice(0,100):null,
   };
   const internalPrompt = buildInternalPrompt({
     productName,
@@ -657,6 +658,10 @@ export async function createProject(db, user, input, options = {}) {
         jobId,
       ]);
     await attachUploadsToProject(tx, user.id, projectId, referenceUploadIds);
+    if(!options.parentJobId&&settingsSnapshot.draftOriginId){
+      await tx.query("UPDATE project_drafts SET payload=jsonb_set(payload,'{completed}','true'::jsonb),updated_at=NOW() WHERE user_id=$1 AND payload->>'draftOriginId'=$2",[user.id,settingsSnapshot.draftOriginId]);
+      await tx.query("UPDATE project_draft_archives SET payload=jsonb_set(payload,'{completed}','true'::jsonb) WHERE user_id=$1 AND (id=$2 OR payload->>'draftOriginId'=$2)",[user.id,settingsSnapshot.draftOriginId]);
+    }
     await writeAudit(tx, {
       actorUserId: user.id,
       action: "project.create",
