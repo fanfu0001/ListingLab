@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="ListingLab 亚马逊视觉生成工作台" />
     <title>ListingLab · 亚马逊视觉工作台</title>
-    <link rel="stylesheet" href="/styles.css?v=44" />
+    <link rel="stylesheet" href="/styles.css?v=45" />
   </head>
   <body>
     <div class="loading-screen" id="loading-screen">
@@ -480,9 +480,8 @@
           </section>
           <section class="view" id="view-tasks" data-page-title="任务与生成结果" data-page-eyebrow="PRODUCTION QUEUE">
             <div class="tasks-layout">
-              <section class="panel">
-                <div class="panel-heading"><div><p class="eyebrow">JOBS</p><h3>任务列表</h3></div><button class="button button-small" type="button" data-view="create">＋ 新建</button></div>
-                <button type="button" class="button button-small" id="deleted-jobs">回收站</button>
+              <section class="panel task-list-panel">
+                <div class="panel-heading"><div><p class="eyebrow">JOBS</p><h3>任务列表</h3></div><div class="task-list-tools"><button type="button" id="deleted-jobs">回收站</button><button class="button button-small" type="button" data-view="create">＋ 新建</button></div></div>
                 <div id="job-list" class="job-list"></div>
               </section>
               <section class="panel job-detail" id="job-detail">
@@ -523,6 +522,6 @@
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="/app.js?v=69"></script>
+    <script type="module" src="/app.js?v=70"></script>
   </body>
 </html>
