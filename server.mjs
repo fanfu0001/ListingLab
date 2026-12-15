@@ -302,6 +302,14 @@ export async function buildApp() {
   app.get("/api/admin/tasks", { preHandler: requireAdmin }, async () =>
     queueOverview(db),
   );
+  app.get('/api/admin/tasks/:id/images/:index',{preHandler:requireAdmin},async(request,reply)=>{
+    const row=(await db.query('SELECT user_id FROM jobs WHERE id=$1',[request.params.id])).rows[0];
+    if(!row)throw httpError(404,'任务不存在');
+    const job=await getJob(db,{id:row.user_id},request.params.id);
+    const index=Number(request.params.index);
+    if(!Number.isInteger(index)||!job.results.some((r,i)=>(r.slotIndex??i)+1===index)||!['grsai','openai'].includes(job.generationProvider))throw httpError(404,'图片尚未保存');
+    return reply.type('image/png').header('Cache-Control','private, no-store').header('Content-Disposition',`attachment; filename="image-${index}.png"`).send(await readFile(path.join(resultRoot,row.user_id,job.id,`${index}.png`)));
+  });
   app.get('/api/admin/readiness',{preHandler:requireAdmin},async()=>({...deploymentReadiness(),usage:await generationUsage(db)}));
   app.post(
     "/api/admin/queue",

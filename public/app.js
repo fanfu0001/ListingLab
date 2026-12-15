@@ -31,6 +31,7 @@ let pendingAnalysisRequestId = null;
 let draftAccount = null;
 let pendingDraftChoice = null;
 let draftOriginId = null;
+document.addEventListener('click',event=>{const link=event.target.closest('.admin-shortcuts a');if(!link)return;event.preventDefault();document.querySelector(link.getAttribute('href'))?.scrollIntoView({behavior:'smooth',block:'start'});});
 
 function bindImagePreview() {
   const dialog = document.createElement("dialog");
@@ -1920,12 +1921,14 @@ function renderOperations(operations) {
   $("#queue-user-limit").value = control.per_user_limit;
   $("#queue-status").textContent =
     `${control.paused ? "已暂停新任务" : "接收新任务中"} · 全站并发 ${control.concurrency} · 同账号同时处理1个任务 · 未结束上限 ${control.per_user_limit}`;
-  $("#operations-jobs").innerHTML = operations.jobs
+  const visibleJobs=operations.jobs.filter(job=>$('#admin-job-filter')?.value==='all'||job.status!=='completed');
+  $('#admin-job-filter').onchange=()=>renderOperations(operations);
+  $("#operations-jobs").innerHTML = visibleJobs
     .map(
       (job) =>
-        `<details class="operation-job"><summary>${escapeHtml(job.product_name)} · ${escapeHtml(job.status_label || job.status)}</summary><p>${escapeHtml(job.id)}</p><p>${escapeHtml(job.error_message)}</p><ul>${job.tasks.map((task) => `<li>图${task.slot_index + 1} · ${escapeHtml(task.state)} · 编号 ${escapeHtml(task.supplier_id || "未取得")}<p>${escapeHtml(task.error)}</p>${task.result_url ? "<small>供应商结果地址已保存，可重试下载</small>" : ""}</li>`).join("")}</ul><form data-admin-task="${job.id}"><label>图位 <input name="slotIndex" type="number" min="1" value="1" required></label><label>供应商编号（仅缺失时补录）<input name="supplierId" autocomplete="off"></label><label>处理说明 <input name="notes" required maxlength="1000"></label><button type="submit" name="action" value="recover">查询 / 找回图片</button><button type="submit" name="action" value="close">结束异常等待并释放剩余积分</button></form></details>`,
+        `<details class="operation-job"><summary>${escapeHtml(job.product_name)} · ${escapeHtml(job.status_label || job.status)}</summary><p>${escapeHtml(job.id)}</p><p>${escapeHtml(job.error_message)}</p><ul>${job.tasks.map((task) => `<li>图${task.slot_index + 1} · ${escapeHtml(task.state)} · 编号 ${escapeHtml(task.supplier_id || "未取得")}<p>${escapeHtml(task.error)}</p>${task.result_url ? "<small>供应商结果地址已保存，可重试下载</small>" : ""}</li>`).join("")}</ul><form data-admin-task="${job.id}"><label>图位 <input name="slotIndex" type="number" min="1" value="1" required></label><label>供应商编号（仅缺失时补录）<input name="supplierId" autocomplete="off"></label><label>处理说明 <input name="notes" required maxlength="1000"></label><button type="submit" name="action" value="recover">取回已有图片</button><button type="submit" name="action" value="close">结束等待，释放未交付积分</button></form></details>`,
     )
-    .join("");
+    .join("")||'<p class="muted">目前没有待处理或异常任务。可切换“全部任务”查看已完成记录。</p>';
   $("#operations-jobs")
     .querySelectorAll("[data-admin-task]")
     .forEach((form) =>
@@ -1935,7 +1938,7 @@ function renderOperations(operations) {
         buttons.forEach((b) => (b.disabled = true));
         try {
           const action = event.submitter.value;
-          await api(`/api/admin/tasks/${form.dataset.adminTask}/handle`, {
+          const outcome=await api(`/api/admin/tasks/${form.dataset.adminTask}/handle`, {
             method: "POST",
             body: JSON.stringify({
               action,
@@ -1945,7 +1948,14 @@ function renderOperations(operations) {
             }),
           });
           await refreshOperations();
-          showToast("异常处理已记录；找回不会重新生图或追加网站积分");
+          const results=outcome.job?.results||[];
+          const selected=Number(form.elements.slotIndex.value)-1;
+          const found=results.some((r,i)=>(r.slotIndex??i)===selected);
+          const message=action==='close'?'已结束异常等待：按已交付图片结算，剩余预留积分释放。':found?'图片已保存到网站，点击下面的链接下载到电脑。':'本次尚未找回图片：'+(outcome.job?.statusLabel||outcome.message||'供应商仍在处理或暂未返回可用结果，请稍后查询');
+          $('#admin-action-result').innerHTML=`<strong>${escapeHtml(message)}</strong><p>${escapeHtml(outcome.job?.productName||'')} · 不会重新生图，找回不补扣网站积分。</p>${results.map((r,i)=>`<a class="button button-small" href="/api/admin/tasks/${encodeURIComponent(form.dataset.adminTask)}/images/${(r.slotIndex??i)+1}" download>下载图 ${(r.slotIndex??i)+1}</a>`).join('')}`;
+          $('#admin-action-result').hidden=false;
+          $('#admin-action-result').scrollIntoView({behavior:'smooth',block:'center'});
+          showToast(message);
         } catch (e) {
           showToast(e.message);
         } finally {

@@ -33,6 +33,8 @@ test('资料、图片和编辑方案按账号保存；丢失的付费分析免�
  assert.equal(Number((await db.query('SELECT balance FROM wallets WHERE user_id=$1',[user.id])).rows[0].balance),balance);
  const {buildApp}=await import('../server.mjs');const app=await buildApp();
  const {createSession}=await import('../server/auth.mjs');const session=await createSession(db,user.id);const cookie='listinglab_session='+session.token;
+ assert.equal((await app.inject({url:'/api/admin/tasks/missing/images/1'})).statusCode,401);
+ assert.equal((await app.inject({url:'/api/admin/tasks/missing/images/1',headers:{cookie}})).statusCode,404);
  assert.equal((await app.inject({url:'/api/project-draft'})).statusCode,401);
  assert.equal((await app.inject({url:`/api/uploads/${image.id}/content`,headers:{cookie}})).statusCode,200);
  assert.equal((await app.inject({url:`/api/uploads/${image.id}/content`})).statusCode,401);

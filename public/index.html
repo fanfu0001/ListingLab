@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="ListingLab 亚马逊视觉生成工作台" />
     <title>ListingLab · 亚马逊视觉工作台</title>
-    <link rel="stylesheet" href="/styles.css?v=41" />
+    <link rel="stylesheet" href="/styles.css?v=42" />
   </head>
   <body>
     <div class="loading-screen" id="loading-screen">
@@ -502,11 +502,10 @@
           </section>
 
           <section class="view" id="view-admin" data-page-title="运营后台" data-page-eyebrow="ADMIN CONSOLE">
-            <div class="admin-strip"><span>内测运营</span><p>这里会处理真实任务；找回只查询和下载，不重新生成，不追加网站积分。</p></div>
-            <section class="panel task-operations"><h3>队列与异常处理</h3><form id="queue-settings"><label><input type="checkbox" id="queue-paused"> 暂停接收新任务（已接收任务继续处理）</label><label>全站并发 <input id="queue-concurrency" type="number" min="1" max="4" value="1"></label><label>单账号未结束任务上限 <input id="queue-user-limit" type="number" min="1" max="20" value="3"></label><button class="button button-small" type="submit">保存队列配置</button><button class="button button-small" id="refresh-operations" type="button">刷新任务</button></form><p id="queue-status"></p><div id="operations-jobs"></div></section>
-            <section class="panel task-operations"><h3>上线准备与用量提醒</h3><p>配置检查不代表备案、区域合规或供应商预算已经完成。实际API金额以供应商账单为准。</p><div id="deployment-readiness">点击“刷新任务”检查当前配置与用量。</div></section>
+            <div class="admin-strip"><span>运营工作台</span><p>查看运行情况、调整任务队列、处理生成异常。</p></div><div class="admin-metrics" id="admin-metrics"></div><nav class="admin-shortcuts"><a href="#admin-controls">任务控制</a><a href="#admin-exceptions">异常处理</a><a href="#admin-config">模型与上线配置</a></nav>
+            <section class="panel task-operations" id="admin-controls"><h3>任务控制</h3><p class="muted">控制同时处理的任务数量和单账号提交上限。多个用户可提交，超出处理能力的任务排队等待。</p><form id="queue-settings"><label><input type="checkbox" id="queue-paused"> 暂停接收新任务（已接收任务继续处理）</label><label>全站并发 <input id="queue-concurrency" type="number" min="1" max="4" value="1"></label><label>单账号未结束任务上限 <input id="queue-user-limit" type="number" min="1" max="20" value="3"></label><button class="button button-small" type="submit">保存队列配置</button><button class="button button-small" id="refresh-operations" type="button">刷新任务</button></form><p id="queue-status"></p></section><section class="panel task-operations" id="admin-exceptions"><h3>异常任务与处理记录</h3><p>取回已有图片：向供应商查询原任务，将结果保存到网站，不会重新生成。</p><p class="muted">结束等待：已交付图片照常结算，释放未交付部分的预留积分，不是退还已消费积分。</p><div id="admin-action-result" class="admin-action-result" role="status" hidden></div><label>任务范围 <select id="admin-job-filter"><option value="issues">待处理与异常任务</option><option value="all">全部任务（含已完成）</option></select></label><div id="operations-jobs"></div></section>
+            <section class="panel task-operations" id="admin-config"><h3>模型与上线配置 · 用量提醒</h3><p>配置检查不代表备案、区域合规或供应商预算已经完成。实际API金额以供应商账单为准。</p><div id="deployment-readiness">点击“刷新任务”检查当前配置与用量。</div></section>
             <section class="panel task-operations"><h3>质量验收样本库</h3><button type="button" id="load-quality-samples" class="button button-small">刷新样本</button><div id="quality-samples"></div></section>
-            <div class="admin-metrics" id="admin-metrics"></div>
             <section class="panel">
               <div class="panel-heading"><div><p class="eyebrow">PROVIDERS</p><h3>模型使用情况</h3></div><span class="muted">模型由后台自动分配，用户前台不可选择</span></div>
               <div class="provider-table" id="provider-table"></div>
@@ -522,6 +521,6 @@
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="/app.js?v=54"></script>
+    <script type="module" src="/app.js?v=56"></script>
   </body>
 </html>
