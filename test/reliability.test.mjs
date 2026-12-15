@@ -238,6 +238,10 @@ test("中间图失败仍保留后续成功图，下载索引和ZIP正确，找�
     "UPDATE supplier_tasks SET state='download_pending',supplier_id='recovered-task-002',result_url='https://file1.aitohumanize.com/recover.png' WHERE job_id=$1 AND slot_index=1",
     [a.job.id],
   );
+  process.env.ENABLE_IMAGE_MODEL_COMPARISON="true";
+  const switched=await redoTask(db,user,a.job.id,{retryFailed:true,testModel:"gpt-image-2-vip"});
+  assert.equal(switched.generationSettings.model,"gpt-image-2-vip");
+  delete process.env.ENABLE_IMAGE_MODEL_COMPARISON;
   const missingQuote=await redoTask(db,user,a.job.id,{retryFailed:true});
   assert.equal(missingQuote.imageCount,1);
   const retryJob=await redoTask(db,user,a.job.id,{retryFailed:true,requestKey:"retry-missing-request-001"},true);

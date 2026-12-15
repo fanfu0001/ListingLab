@@ -238,7 +238,7 @@ export async function redoTask(db, user, id, input, create = false) {
     targetHeight: source.dimensionPlan.targetHeight,
     quality: source.generationSettings?.quality || "low",
     generationMode: source.generationSettings?.mode || "native",
-    testModel:modelComparisonEnabled()?snapshot.testModel:null,
+    testModel:modelComparisonEnabled()?(input.testModel||snapshot.testModel):null,
     requestKey: input.requestKey,
   };
   const estimate = quote(payload);
@@ -261,11 +261,11 @@ export async function redoTask(db, user, id, input, create = false) {
       let history=json(current.generation_attempts)||[];
       if(!history.length){
         const charged=source.chargedCredits||0;
-        history=[{startedAt:current.started_at||current.created_at,completedAt:current.completed_at,requested:source.imageCount,delivered:source.results.length,reserved:Number(current.reserved_credits),charged,released:Number(current.reserved_credits)-charged,error:current.error_message}];
+        history=[{startedAt:current.started_at||current.created_at,completedAt:current.completed_at,requested:source.imageCount,delivered:source.results.length,reserved:Number(current.reserved_credits),charged,released:Number(current.reserved_credits)-charged,error:current.error_message,model:source.generationSettings?.model}];
       }
       await tx.query("UPDATE wallets SET frozen=frozen+$1 WHERE user_id=$2",[estimate.total,user.id]);
       await tx.query("DELETE FROM supplier_tasks WHERE job_id=$1 AND slot_index=ANY($2::int[])",[id,indexes]);
-      await tx.query("UPDATE jobs SET settled=FALSE,status='queued',status_label='补图排队中',progress=8,reserved_credits=$1,attempt_base_count=$2,attempt_target_count=$3,retry_request_key=$4,generation_attempts=$5::jsonb,error_message='',started_at=NULL,completed_at=NULL,lease_owner=NULL,lease_until=NULL,next_attempt_at=NOW() WHERE id=$6",[estimate.total,source.results.length,indexes.length,input.requestKey,JSON.stringify(history),id]);
+      await tx.query("UPDATE jobs SET settled=FALSE,status='queued',status_label='补图排队中',progress=8,reserved_credits=$1,attempt_base_count=$2,attempt_target_count=$3,retry_request_key=$4,generation_attempts=$5::jsonb,generation_settings=$7::jsonb,error_message='',started_at=NULL,completed_at=NULL,lease_owner=NULL,lease_until=NULL,next_attempt_at=NOW() WHERE id=$6",[estimate.total,source.results.length,indexes.length,input.requestKey,JSON.stringify(history),id,JSON.stringify(estimate.generationSettings)]);
       await tx.query("UPDATE projects SET status='queued' WHERE id=$1",[source.projectId]);
     });
     return {job:await getJob(db,user,id)};

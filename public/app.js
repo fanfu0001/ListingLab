@@ -1151,7 +1151,7 @@ function renderGenerationAttempts(job){
   const attempts=job.generationAttempts||[];
   if(!attempts.length && !job.settled)return '';
   const records=attempts.length?attempts:[{requested:job.imageCount,delivered:job.results.length,reserved:job.reservedCredits||job.quote.total,charged:job.chargedCredits||0,released:Math.max(0,(job.reservedCredits||job.quote.total)-(job.chargedCredits||0)),error:job.errorMessage}];
-  return `<details class="task-attempts"><summary>生成记录与积分 · ${records.length} 次</summary>${records.map((a,i)=>`<div class="panel"><strong>第 ${i+1} 次${i?'补图':'生成'}</strong><p>${a.completedAt?escapeHtml(new Date(a.completedAt).toLocaleString()):''} · 请求 ${a.requested} 张，成功 ${a.delivered} 张</p><p>预留 ${a.reserved} 积分 · 实际扣除 ${a.charged} 积分 · 已退回可用积分 ${a.released} 积分（解除冻结）</p>${a.error?`<p>失败原因：${escapeHtml(readableGenerationError(a.error))}</p>`:''}</div>`).join('')}</details>`;
+  return `<details class="task-attempts"><summary>生成记录与积分 · ${records.length} 次</summary>${records.map((a,i)=>`<div class="panel"><strong>第 ${i+1} 次${i?'补图':'生成'}</strong><p>${a.completedAt?escapeHtml(new Date(a.completedAt).toLocaleString()):''} · ${escapeHtml(a.model||'旧记录未记录模型')} · 请求 ${a.requested} 张，成功 ${a.delivered} 张</p><p>预留 ${a.reserved} 积分 · 实际扣除 ${a.charged} 积分 · 已退回可用积分 ${a.released} 积分（解除冻结）</p>${a.error?`<p>失败原因：${escapeHtml(readableGenerationError(a.error))}</p>`:''}</div>`).join('')}</details>`;
 }
 function renderJobDetail(job) {
   const pack = getPack(job.packId);
@@ -1191,7 +1191,7 @@ function renderJobDetail(job) {
     ${job.results?.some((result) => result.sizeMatched === false) ? `<p class="generation-size-warning">服务商返回像素与请求画布不同，系统已适配交付尺寸。请展开生成记录核对实际像素，并检查构图和清晰度。</p>` : ""}
     ${renderGenerationAttempts(job)}
     <section id="image-comparison"></section>
-    <div class="task-actions task-primary-actions">${job.settled&&job.results.length<job.imageCount&&["grsai","openai"].includes(job.generationProvider)?`<button type="button" id="retry-failed-images" class="button">继续补图 · ${job.imageCount-job.results.length} 张</button>`:''}<button type="button" id="reuse-project" class="button button-small">复用资料与素材</button>${!job.settled?'<button type="button" id="cancel-task" class="button button-small">取消排队任务</button>':''}</div>
+    <div class="task-actions task-primary-actions">${job.settled&&job.results.length<job.imageCount&&["grsai","openai"].includes(job.generationProvider)?`${state.data.modelComparison?.enabled?`<label class="retry-model-label">补图模型 <select id="retry-image-model"><option value="gpt-image-2-vip" ${job.generationSettings?.model==='gpt-image-2-vip'?'selected':''}>GPT Image 2 VIP</option><option value="gpt-image-2.6-flare" ${job.generationSettings?.model==='gpt-image-2.6-flare'?'selected':''}>GPT Image 2.6 Flare</option><option value="gpt-image-2.6-sunburst" ${job.generationSettings?.model==='gpt-image-2.6-sunburst'?'selected':''}>GPT Image 2.6 Sunburst</option></select></label>`:''}<button type="button" id="retry-failed-images" class="button">继续补图 · ${job.imageCount-job.results.length} 张</button>`:''}<button type="button" id="reuse-project" class="button button-small">复用资料与素材</button>${!job.settled?'<button type="button" id="cancel-task" class="button button-small">取消排队任务</button>':''}</div>
     ${renderReadableProject(job)}
     ${job.settled && ["grsai", "openai"].includes(job.generationProvider) ? `<div class="redo-controls"><label>重做图位 <select id="redo-slot">${job.quote.slots.map((slot, i) => `<option value="${i}">${i + 1}. ${escapeHtml(slot)}</option>`).join("")}</select></label><button type="button" id="redo-image" class="button button-small">查看单张费用并重做</button><p class="muted">仅为所选图位新建任务并单独收费；原任务费用不退回，原图片全部保留。</p></div>` : ""}
     ${results}
@@ -1961,7 +1961,7 @@ function bindTaskActions(job) {
     const button=event.currentTarget;button.disabled=true;
     try {
       if(await retryPendingTask())return;
-      const payload={retryFailed:true};
+      const payload={retryFailed:true,testModel:$("#retry-image-model")?.value||null};
       const estimate=await api(`/api/jobs/${job.id}/redo-quote`,{method:"POST",body:JSON.stringify(payload)});
       if(!await confirmGeneration(estimate,"继续生成未交付图片"))return;
       const created=await createOnce(`/api/jobs/${job.id}/redo`,payload);

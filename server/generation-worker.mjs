@@ -48,7 +48,7 @@ export async function settleGeneration(db, row, results, error = "") {
       "UPDATE jobs SET status = $1, status_label = $2, progress = 100, results = $3::jsonb, error_message = $4 WHERE id = $5",
       [status, label, JSON.stringify(results), error, row.id],
     );
-    const attempt={startedAt:row.started_at||row.created_at,completedAt:new Date().toISOString(),requested:Number(row.attempt_target_count||row.image_count),delivered:Math.max(0,results.length-Number(row.attempt_base_count||0)),reserved,charged:charge,released:reserved-charge,error};
+    const attempt={startedAt:row.started_at||row.created_at,completedAt:new Date().toISOString(),requested:Number(row.attempt_target_count||row.image_count),delivered:Math.max(0,results.length-Number(row.attempt_base_count||0)),reserved,charged:charge,released:reserved-charge,error,model:json(row.generation_settings)?.model};
     await tx.query("UPDATE jobs SET generation_attempts=generation_attempts || $1::jsonb WHERE id=$2",[JSON.stringify([attempt]),row.id]);
     await tx.query("UPDATE projects SET status = $1 WHERE id = $2", [
       status,
