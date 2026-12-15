@@ -277,7 +277,7 @@ async function saveResult(db, row, task, buffer) {
     await patchTask(tx, row.id, task.slot_index, "succeeded");
   });
 }
-async function buildRequest(db, row, index) {
+export async function buildRequest(db, row, index) {
   const ids = json(row.reference_upload_ids) || [];
   const images = [];
   for (const id of ids) {
