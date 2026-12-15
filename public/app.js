@@ -1055,8 +1055,8 @@ function renderTasks() {
   renderJobs();
   if (job) {
     renderJobDetail(job);
-    if (!["completed", "failed"].includes(job.status)) startPolling(job.id);
-    else openJob(job.id, false);
+    openJob(job.id,false);
+
   } else {
     clearInterval(state.pollTimer);
     $("#job-detail").innerHTML =
@@ -1096,7 +1096,7 @@ async function openJob(jobId, updateHistory = true) {
     if (index >= 0) state.data.jobs[index] = job;
     renderJobs();
     renderJobDetail(job);
-    if (!["completed", "failed"].includes(job.status)) startPolling(job.id);
+    startPolling(job.id);
   } catch (error) {
     showToast(error.message);
   }
@@ -1141,6 +1141,7 @@ function renderJobDetail(job) {
     ${job.errorMessage ? `<p class="muted">${escapeHtml(job.errorMessage)}</p>` : ""}
     <section id="image-comparison"></section>
     <div class="task-actions"><button type="button" id="reuse-project" class="button button-small">复用资料与素材</button>${!job.settled ? '<button type="button" id="cancel-task" class="button button-small">取消未提交的排队任务</button>' : ""}</div>
+    ${job.settled && job.results.length < job.imageCount && ["grsai","openai"].includes(job.generationProvider) ? `<div class="task-actions"><button type="button" id="retry-failed-images" class="button">继续生成失败图片（${job.imageCount-job.results.length} 张）</button><p class="muted">仅补未交付图位，已成功图片保留；提交前确认积分。</p></div>` : ""}
     ${renderReadableProject(job)}
     ${job.settled && ["grsai", "openai"].includes(job.generationProvider) ? `<div class="redo-controls"><label>重做图位 <select id="redo-slot">${job.quote.slots.map((slot, i) => `<option value="${i}">${i + 1}. ${escapeHtml(slot)}</option>`).join("")}</select></label><button type="button" id="redo-image" class="button button-small">查看单张费用并重做</button><p class="muted">仅为所选图位新建任务并单独收费；原任务费用不退回，原图片全部保留。</p></div>` : ""}
     ${results}
@@ -1200,29 +1201,24 @@ function renderJobDetail(job) {
 
 function startPolling(jobId) {
   clearInterval(state.pollTimer);
-  state.pollTimer = setInterval(async () => {
+  let busy=false;
+  state.pollTimer=setInterval(async()=>{
+    if(busy || readRoute().view !== "tasks")return;
+    busy=true;
     try {
-      const job = await api(`/api/jobs/${encodeURIComponent(jobId)}`);
-      const index = state.data.jobs.findIndex((item) => item.id === job.id);
-      if (index >= 0) state.data.jobs[index] = job;
-      if (state.currentJobId === job.id) renderJobDetail(job);
+      const selected=state.currentJobId;
+      const [data,detail]=await Promise.all([api("/api/bootstrap"),api(`/api/jobs/${encodeURIComponent(selected)}`)]);
+      const detailIndex=data.jobs.findIndex(item=>item.id===selected);
+      if(detailIndex>=0)data.jobs[detailIndex]=detail;
+      if(readRoute().view !== "tasks")return;
+      const previous=state.data.jobs.find(item=>item.id===selected);
+      state.data=data;
       renderJobs();
-      if (["completed", "failed"].includes(job.status)) {
-        clearInterval(state.pollTimer);
-        state.data = await api("/api/bootstrap");
-        renderAll();
-        if (state.currentJobId === job.id) renderJobDetail(job);
-        showToast(
-          job.status === "completed"
-            ? "图片生成完成，积分已结算。"
-            : "任务已结束，按成功交付张数结算，其余冻结积分已释放。",
-        );
-      }
-    } catch (error) {
-      clearInterval(state.pollTimer);
-      showToast(error.message);
-    }
-  }, 1200);
+      const job=data.jobs.find(item=>item.id===selected);
+      if(job && state.currentJobId===selected && JSON.stringify(job)!==JSON.stringify(previous))renderJobDetail(job);
+    } catch(error) { console.warn("任务状态更新失败",error.message); }
+    finally {busy=false;}
+  },2500);
 }
 
 async function loadRechargePacks() {
@@ -1910,6 +1906,17 @@ function bindTaskActions(job) {
     } catch (e) {
       showToast(e.message);
     }
+  });
+  $("#retry-failed-images")?.addEventListener("click",async(event)=>{
+    const button=event.currentTarget;button.disabled=true;
+    try {
+      if(await retryPendingTask())return;
+      const payload={retryFailed:true};
+      const estimate=await api(`/api/jobs/${job.id}/redo-quote`,{method:"POST",body:JSON.stringify(payload)});
+      if(!await confirmGeneration(estimate,"继续生成未交付图片"))return;
+      const created=await createOnce(`/api/jobs/${job.id}/redo`,payload);
+      await finishCreatedTask(created,"已创建补图任务，原成功图片保留");
+    } catch(error){showToast(error.message);}finally{button.disabled=false;}
   });
   $("#redo-image")?.addEventListener("click", async (event) => {
     const button = event.currentTarget;

@@ -238,6 +238,13 @@ test("中间图失败仍保留后续成功图，下载索引和ZIP正确，找�
     "UPDATE supplier_tasks SET state='download_pending',supplier_id='recovered-task-002',result_url='https://file1.aitohumanize.com/recover.png' WHERE job_id=$1 AND slot_index=1",
     [a.job.id],
   );
+  const missingQuote=await redoTask(db,user,a.job.id,{retryFailed:true});
+  assert.equal(missingQuote.imageCount,1);
+  const retryJob=await redoTask(db,user,a.job.id,{retryFailed:true,requestKey:"retry-missing-request-001"},true);
+  assert.deepEqual(retryJob.job.projectSettings.redoSlotIndexes,[1]);
+  assert.equal(retryJob.job.imageCount,1);
+  assert.equal(retryJob.job.quote.slots[0],a.job.quote.slots[1]);
+  await cancelQueued(db,user,retryJob.job.id);
   const balance = Number((await wallet()).balance);
   await processGeneration(db, await row(a.job.id), client, { recovery: true });
   assert.equal(submits, 3);

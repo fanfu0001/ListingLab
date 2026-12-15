@@ -481,6 +481,7 @@ export async function createProject(db, user, input, options = {}) {
   if (analysis)
     projectQuote.slots = analysis.plan.slots.map((slot) => slot.title);
   if (options.redoSlot) projectQuote.slots = [options.redoSlot];
+  if (options.redoSlots) projectQuote.slots = options.redoSlots;
   const dimensionPlan = projectQuote.dimensionPlan;
   const canvas =
     ["grsai", "openai"].includes(provider)
@@ -528,6 +529,7 @@ export async function createProject(db, user, input, options = {}) {
     testModel:input.testModel||null,
     referenceUploadIds,
     redoSlotIndex: options.redoSlotIndex,
+    redoSlotIndexes: options.redoSlotIndexes,
     draftOriginId:typeof input.draftOriginId==='string'?input.draftOriginId.slice(0,100):null,
   };
   const internalPrompt = buildInternalPrompt({

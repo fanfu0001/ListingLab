@@ -214,16 +214,22 @@ export async function redoTask(db, user, id, input, create = false) {
   const source = await getJob(db, user, id);
   if (!source) throw clientError("任务不存在", 404);
   if (!source.settled) throw clientError("原任务结束后才能重做单张");
-  const index = Number(input.slotIndex);
+  const retryFailed = input.retryFailed === true;
+  const delivered = new Set((source.results || []).map(r => r.slotIndex ?? Number(r.id?.split("-").at(-1))-1));
+  const indexes = retryFailed ? Array.from({length:source.imageCount},(_,i)=>i).filter(i=>!delivered.has(i)) : [Number(input.slotIndex)];
+  if (!indexes.length) throw clientError("没有需要继续生成的图位");
+  const index = indexes[0];
   if (!Number.isInteger(index) || index < 0 || index >= source.imageCount)
     throw clientError("图位无效");
   const snapshot = source.projectSettings || {};
   const payload = {
     ...snapshot,
-    productName: `重做 · ${source.productName}`.slice(0, 100),
+    quickMode:false,
+    analysisId:null,
+    productName: `${retryFailed ? "补图" : "重做"} · ${source.productName}`.slice(0, 100),
     referenceUploadIds: source.referenceUploadIds,
     packId: source.packId,
-    imageCount: 1,
+    imageCount: indexes.length,
     targetWidth: source.dimensionPlan.targetWidth,
     targetHeight: source.dimensionPlan.targetHeight,
     quality: source.generationSettings?.quality || "low",
@@ -232,15 +238,16 @@ export async function redoTask(db, user, id, input, create = false) {
     requestKey: input.requestKey,
   };
   const estimate = quote(payload);
-  estimate.slots = [source.quote.slots[index]];
+  estimate.slots = indexes.map(i=>source.quote.slots[i]);
   if (!create) return estimate;
   if (!["grsai", "openai"].includes(source.generationProvider))
     throw clientError("演示任务不提供付费重做，请复用设置新建任务");
   return createProject(db, user, payload, {
     parentJobId: id,
     redoSlotIndex: snapshot.redoSlotIndex ?? index,
-    redoSlot: source.quote.slots[index],
-    confirmedPlan: source.confirmedPlan ? { ...source.confirmedPlan, slots: [source.confirmedPlan.slots[index]] } : null,
+    redoSlots: indexes.map(i=>source.quote.slots[i]),
+    redoSlotIndexes: indexes.map(i=>snapshot.redoSlotIndexes?.[i] ?? snapshot.redoSlotIndex ?? i),
+    confirmedPlan: source.confirmedPlan ? { ...source.confirmedPlan, slots: indexes.map(i=>source.confirmedPlan.slots[i]) } : null,
   });
 }
 export async function saveQualitySample(db, user, id, input) {

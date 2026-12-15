@@ -303,7 +303,7 @@ async function buildRequest(db, row, index) {
   let prompt = buildSlotPrompt({
     plannedSlot: planned,
     internalPrompt: row.internal_prompt,
-    index: json(row.project_settings)?.redoSlotIndex ?? index,
+    index: json(row.project_settings)?.redoSlotIndexes?.[index] ?? json(row.project_settings)?.redoSlotIndex ?? index,
     slot: json(row.quote).slots[index],
     quickMode: row.quick_mode,
     packId: row.pack_id,
