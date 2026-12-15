@@ -2015,6 +2015,9 @@ function renderReadableProject(job) {
   ];
   return `<details class="generation-record"><summary>商品资料</summary>${infoRows(rows)}</details>`;
 }
+function timingRows(entries) {
+  return '<dl class="timing-info">'+entries.map(([label,value])=>`<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(String(value??''))}</dd></div>`).join('')+'</dl>';
+}
 function renderReadableResults(job) {
   if (!job.results?.length) return "";
   const quality = { low: "基础", medium: "标准", high: "精细" };
@@ -2023,16 +2026,16 @@ function renderReadableResults(job) {
   const firstSubmit=job.supplierTasks?.map(t=>t.submitted_at).filter(Boolean).sort()[0];
   const latestSaved=job.results.map(r=>r.savedAt).filter(Boolean).sort().at(-1);
   const end=job.completedAt||latestSaved;
-  return `<details class="generation-record"><summary>图片尺寸与生成时间明细</summary>${infoRows([
+  return `<details class="generation-record timing-record"><summary>图片尺寸与生成时间明细</summary>${timingRows([
     ['任务创建时间',stamp(job.createdAt)],['开始处理时间',stamp(job.startedAt)],
     ['任务结束时间',stamp(job.completedAt)],
-    [job.completedAt?'整单总耗时（含排队）':'创建至最后图片保存（旧记录推算）',end?duration(new Date(end)-new Date(job.createdAt)):'未记录'],
+    [job.completedAt?'总耗时（含排队）':'总耗时（旧记录推算）',end?duration(new Date(end)-new Date(job.createdAt)):'未记录'],
     ['整单排队时间',job.startedAt?duration(new Date(job.startedAt)-new Date(job.createdAt)):'旧任务未记录，无法准确拆分'],
     ['首次提交生图',stamp(firstSubmit)]
-  ])}<p class="muted">北京时间。单张处理包含供应商生成、轮询、下载及保存，不是供应商纯生成时间；等待前面图片的时间单独列出。旧记录推算值仅供参考，请勿累加旧版累计耗时。</p>${job.results
+  ])}<p class="muted">北京时间 · 处理耗时含生成、查询和下载保存；旧记录推算仅供参考，累计耗时不可相加。</p><div class="timing-results">${job.results
     .map(
       (result) =>
-        `<section class="result-info"><strong>${escapeHtml(result.slot)}</strong>${infoRows(
+        `<section class="result-info"><strong>${escapeHtml(result.slot)}</strong>${timingRows(
           [
             ["交付尺寸", `${result.width} × ${result.height} 像素`],
             [
@@ -2046,11 +2049,11 @@ function renderReadableResults(job) {
               '提交生图时间',stamp(result.submittedAt),
             ],
             ['保存完成时间',stamp(result.savedAt)],
-            ['单张处理耗时（提交至保存）',result.timingVersion===2&&result.submittedAt?duration(result.elapsedMs):result.processingMs!=null?duration(result.processingMs)+'（旧记录推算）':'旧记录无法准确拆分'],
-            ['提交前等待（含排队及前图处理）',result.submittedAt?duration(new Date(result.submittedAt)-new Date(job.createdAt)):'未记录'],
-            ...(result.legacyTiming?[['旧版累计耗时（不可相加）',duration(result.elapsedMs)]]:[]),
+            ['单张处理耗时',result.timingVersion===2&&result.submittedAt?duration(result.elapsedMs):result.processingMs!=null?duration(result.processingMs)+'（推算）':'旧记录无法准确拆分'],
+            ['提交前等待',result.submittedAt?duration(new Date(result.submittedAt)-new Date(job.createdAt)):'未记录'],
+            ...(result.legacyTiming?[['旧累计（勿相加）',duration(result.elapsedMs)]]:[]),
           ],
         )}</section>`,
     )
-    .join("")}</details>`;
+    .join("")}</div></details>`;
 }
