@@ -1027,6 +1027,7 @@ async function submitProject(event) {
 }
 
 let taskMenuId=null;
+let resultThumbSize=200;
 function renderJobs() {
   const list = $("#job-list");
   $("#nav-task-count").textContent = state.data.jobs.filter(
@@ -1165,7 +1166,8 @@ function renderJobDetail(job) {
   const results = job.results?.length
     ? `
     <div class="panel-heading"><div><p class="eyebrow">DELIVERABLES</p><h3>生成结果 · ${job.results.length}/${job.imageCount}</h3></div>${["grsai", "openai"].includes(job.generationProvider) && ["completed", "failed"].includes(job.status) ? `<a class="button button-small" href="/api/jobs/${encodeURIComponent(job.id)}/archive" download>整套 ZIP 下载</a>` : ""}</div>
-    <div class="results-grid">${job.results
+    <div class="result-display-tools"><label>图片大小 <span>小</span><input id="result-thumbnail-size" type="range" min="140" max="340" step="20" value="${resultThumbSize}" aria-label="调整结果图片大小"><span>大</span></label><span>拖动调整，点击图片放大查看</span></div>
+    <div class="results-grid" style="--result-thumb-size:${resultThumbSize}px">${job.results
       .map(
         (result, index) => `
       <article class="result-card">
@@ -1882,6 +1884,7 @@ function bindPhaseControls() {
   });
 }
 function bindTaskActions(job) {
+  $("#result-thumbnail-size")?.addEventListener("input",event=>{resultThumbSize=Number(event.target.value);$("#job-detail .results-grid").style.setProperty("--result-thumb-size",resultThumbSize+"px");});
   const selectDelivery=async(slot,source)=>{await api(`/api/jobs/${job.id}/delivery-version`,{method:'POST',body:JSON.stringify({slotIndex:slot,sourceJobId:source})});await openJob(job.id,false);showToast('已设为交付图，整套下载将采用此版本');};
   $$('[data-delivery-slot]').forEach(button=>button.onclick=()=>selectDelivery(Number(button.dataset.deliverySlot),button.dataset.sourceJob).catch(e=>showToast(e.message)));
   $$('[data-version-slot]').forEach(button=>button.onclick=()=>{
