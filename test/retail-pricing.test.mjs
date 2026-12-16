@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {quote} from '../server/store.mjs';
 import {RECHARGE_PACKS} from '../server/recharge.mjs';
 test('零售报价按实际档位收费，七图与单张重做同价，尺寸质量不重复加价',()=>{
+ // Exercise the retained basic tariff explicitly; the site default now uses Flare.
+ process.env.GRSAI_IMAGE_MODEL='gpt-image-2';
  const base={packId:'listing6',targetWidth:1024,targetHeight:1024,quality:'low',imageCount:1};
  assert.equal(quote(base).total,30);
  assert.equal(quote({...base,imageCount:7}).total,210);

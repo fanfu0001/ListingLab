@@ -19,11 +19,11 @@ export function generationOptions(input, dimensions, env = process.env) {
     width = Math.max(256, Math.round(width * scale / 16) * 16);
     height = Math.max(256, Math.round(height * scale / 16) * 16);
   }
-  const basic = env.GRSAI_IMAGE_MODEL || "gpt-image-2";
+  const basic = env.GRSAI_IMAGE_MODEL || "gpt-image-2.6-flare";
   // The VIP channel documents pixel dimensions and low/medium/high support.
   const needsExtended = width !== 1024 || height !== 1024 || quality !== "low";
   const provider = env.GENERATION_PROVIDER === "openai" ? "openai" : "grsai";
-  let model = provider === "openai" ? (env.OPENAI_IMAGE_MODEL || "gpt-image-2") : needsExtended ? (env.GRSAI_HIGH_IMAGE_MODEL || "gpt-image-2-vip") : basic;
+  let model = provider === "openai" ? (env.OPENAI_IMAGE_MODEL || "gpt-image-2") : needsExtended ? (env.GRSAI_HIGH_IMAGE_MODEL || "gpt-image-2.6-flare") : basic;
   if(input.testModel){
     if(!modelComparisonEnabled(env))throw clientError('内测模型选择已关闭，请刷新后使用自动分配');
     if(!TEST_IMAGE_MODELS.includes(input.testModel))throw clientError('不支持的内测模型');

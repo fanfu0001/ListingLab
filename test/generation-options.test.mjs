@@ -16,9 +16,9 @@ test("按目标比例生成横图，质量和画布被保留，高清需要支�
   const settings = generationOptions({ quality: "medium", imageCount: 1 }, aplus, {});
   assert.ok(settings.width > settings.height);
   assert.equal(settings.quality, "medium");
-  assert.equal(settings.model, "gpt-image-2-vip");
+  assert.equal(settings.model, "gpt-image-2.6-flare");
   const square = generationOptions({}, planImageDimensions({ targetWidth: 1024, targetHeight: 1024 }), {});
-  assert.equal(square.model, "gpt-image-2");
+  assert.equal(square.model, "gpt-image-2.6-flare");
   assert.equal(square.size, "1024x1024");
   assert.throws(() => generationOptions({ quality: "invalid" }, aplus), /质量/);
 });
