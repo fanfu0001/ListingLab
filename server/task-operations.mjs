@@ -241,12 +241,14 @@ export async function redoTask(db, user, id, input, create = false) {
     targetWidth: source.dimensionPlan.targetWidth,
     targetHeight: source.dimensionPlan.targetHeight,
     promptVersion: source.generationSettings?.promptVersion || "commerce-v1",
+    slotBlueprints:source.generationSettings?.slotBlueprints?indexes.map(i=>source.generationSettings.slotBlueprints[i]):undefined,
     quality: source.generationSettings?.quality || "low",
     generationMode: source.generationSettings?.mode || "native",
     testModel:modelComparisonEnabled()?(input.testModel||snapshot.testModel):null,
     requestKey: input.requestKey,
   };
   const estimate = quote(payload);
+  if(source.generationSettings?.slotBlueprints)estimate.generationSettings.slotBlueprints=retryFailed?source.generationSettings.slotBlueprints:indexes.map(i=>source.generationSettings.slotBlueprints[i]);
   estimate.slots = indexes.map(i=>source.quote.slots[i]);
   if (!create) return estimate;
   if (!["grsai", "openai"].includes(source.generationProvider))
@@ -279,6 +281,7 @@ export async function redoTask(db, user, id, input, create = false) {
     parentJobId: source.parentJobId||id,
     redoSlotIndex: snapshot.redoSlotIndex ?? index,
     redoSlots: indexes.map(i=>source.quote.slots[i]),
+    slotBlueprints:indexes.map(i=>source.generationSettings?.slotBlueprints?.[i]),
     redoSlotIndexes: indexes.map(i=>snapshot.redoSlotIndexes?.[i] ?? snapshot.redoSlotIndex ?? i),
     confirmedPlan: source.confirmedPlan ? { ...source.confirmedPlan, slots: indexes.map(i=>source.confirmedPlan.slots[i]) } : null,
   });

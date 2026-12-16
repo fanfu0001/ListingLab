@@ -809,6 +809,16 @@ function bindProjectControls() {
   $("#quick-project-form").addEventListener("submit", submitQuickProject);
 }
 
+function slotBlueprintInput(){return state.blueprintPack===state.selectedPack&&state.slotBlueprints?.length===Number(state.imageCount)?state.slotBlueprints:undefined;}
+function renderSlotBlueprints(quotation){
+ const plans=quotation.generationSettings?.slotBlueprints;
+ const host=$('#slot-blueprints');if(!host)return;
+ if(!plans){host.textContent='当前提示词版本沿用原图位规划。';return;}
+ if(host.dataset.key===state.selectedPack+':'+plans.length&&slotBlueprintInput())return;
+ state.slotBlueprints=plans;state.blueprintPack=state.selectedPack;host.dataset.key=state.selectedPack+':'+plans.length;
+ host.innerHTML=plans.map((p,i)=>`<details class="analysis-slot"><summary>${i+1}. <span data-blueprint-name="${i}">${escapeHtml(p.title)}</span></summary><div class="form-grid two-cols"><label class="field"><span>图片用途 / 下载图名</span><input data-blueprint="${i}" data-key="title" maxlength="60" value="${escapeHtml(p.title)}"></label><label class="field"><span>展示内容</span><textarea data-blueprint="${i}" data-key="content" rows="2" maxlength="800">${escapeHtml(p.content)}</textarea></label><label class="field"><span>排版方向</span><textarea data-blueprint="${i}" data-key="layout" rows="2" maxlength="800">${escapeHtml(p.layout)}</textarea></label></div></details>`).join('');
+ host.oninput=event=>{const el=event.target;if(!el.dataset.blueprint)return;const i=Number(el.dataset.blueprint);state.slotBlueprints[i][el.dataset.key]=el.value;if(el.dataset.key==='title')host.querySelector('[data-blueprint-name="'+i+'"]').textContent=el.value;queueDraftSave();};
+}
 let quoteVersion = 0;
 let quickQuoteVersion = 0;
 async function updateQuote() {
@@ -818,6 +828,7 @@ async function updateQuote() {
       method: "POST",
       body: JSON.stringify({
         packId: state.selectedPack,
+        slotBlueprints:slotBlueprintInput(),
         imageCount: state.imageCount,
         sizePresetId: state.sizePresetId,
         targetWidth: state.targetWidth,
@@ -829,6 +840,7 @@ async function updateQuote() {
     });
     if (version !== quoteVersion) return;
     state.quote = quotation;
+    renderSlotBlueprints(quotation);
     const pack = getPack();
     $("#quote-pack").textContent = pack.name;
     $("#quote-count").textContent = `${state.quote.imageCount} 张`;
@@ -886,7 +898,7 @@ function confirmGeneration(quotation, title) {
     const dialog = document.createElement("dialog");
     dialog.className = "generation-confirmation";
     const settings = quotation.generationSettings;
-    dialog.innerHTML = `<h2>确认生成任务</h2><p>${escapeHtml(title)}</p><dl><dt>张数</dt><dd>${quotation.imageCount} 张，最多 ${settings.imageConcurrency||1} 张同时生成</dd><dt>交付尺寸</dt><dd>${quotation.dimensionPlan.finalSize} px</dd><dt>生成尺寸与质量</dt><dd>${settings.width} × ${settings.height} 像素 · ${{ low: "基础", medium: "标准", high: "精细" }[settings.quality] || settings.quality}</dd><dt>收费明细</dt><dd>${escapeHtml(quotation.pricingNote)}</dd><dt>本次预留积分</dt><dd>${formatNumber(quotation.total)} 积分</dd><dt>预计等待</dt><dd>${escapeHtml(settings.waitEstimate)}</dd></dl><p class="muted">提交后先从可用积分中预留本次费用，完成后按成功张数扣除，未交付部分自动释放。预留不是额外收费。</p><p class="muted">${title.startsWith("仅重做") ? "本次重做单独计费；原任务已成功交付的费用不退回，原图片继续保留。" : "实际生图也会产生服务商费用，网站积分与服务商余额分别记账。"}</p><div class="confirmation-actions"><button type="button" data-cancel-generation>返回修改</button><button type="button" data-confirm-generation>确认并开始生成</button></div>`;
+    dialog.innerHTML = `<h2>确认生成任务</h2><p>${escapeHtml(title)}</p><dl><dt>张数</dt><dd>${quotation.imageCount} 张，最多 ${settings.imageConcurrency||1} 张同时生成</dd><dt>交付尺寸</dt><dd>${quotation.dimensionPlan.finalSize} px</dd><dt>生成尺寸与质量</dt><dd>${settings.width} × ${settings.height} 像素 · ${{ low: "基础", medium: "标准", high: "精细" }[settings.quality] || settings.quality}</dd><dt>图片规划</dt><dd>${quotation.slots.map((slot,i)=>escapeHtml(`${i+1}. ${slot}`)).join("<br>")}</dd><dt>收费明细</dt><dd>${escapeHtml(quotation.pricingNote)}</dd><dt>本次预留积分</dt><dd>${formatNumber(quotation.total)} 积分</dd><dt>预计等待</dt><dd>${escapeHtml(settings.waitEstimate)}</dd></dl><p class="muted">提交后先从可用积分中预留本次费用，完成后按成功张数扣除，未交付部分自动释放。预留不是额外收费。</p><p class="muted">${title.startsWith("仅重做") ? "本次重做单独计费；原任务已成功交付的费用不退回，原图片继续保留。" : "实际生图也会产生服务商费用，网站积分与服务商余额分别记账。"}</p><div class="confirmation-actions"><button type="button" data-cancel-generation>返回修改</button><button type="button" data-confirm-generation>确认并开始生成</button></div>`;
     let accepted = false;
     dialog
       .querySelector("[data-cancel-generation]")
@@ -978,6 +990,7 @@ async function submitProject(event) {
       audience: $("#audience").value,
       sellingPoints: $("#selling-points").value,
       packId: state.selectedPack,
+      slotBlueprints:slotBlueprintInput(),
       imageCount: state.imageCount,
       sizePresetId: state.sizePresetId,
       targetWidth: state.targetWidth,
@@ -990,6 +1003,7 @@ async function submitProject(event) {
       state.analysis && state.analysis.signature === materialSignature() && $("#analysis-mode")?.checked === true;
     if (planned) {
       if (!state.analysis.ready) throw new Error("这套方案有待确认的信息；可以切换为按填写资料直接生成，或补充后重新分析。");
+      payload.slotBlueprints=undefined;
       payload.analysisEdits = state.analysis.slots.map((slot,i)=>({title:$('[data-plan-title="'+i+'"]').value,direction:$('[data-plan-direction="'+i+'"]').value}));
       payload.analysisId = state.analysis.id;
       payload.confirmedPlan = true;
@@ -1172,7 +1186,7 @@ function renderJobDetail(job) {
         (result, index) => `
       <article class="result-card">
         <img class="generated-preview-image" data-image-preview tabindex="0" role="button" aria-label="放大预览：${escapeHtml(result.slot)}" src="${result.url}" alt="${escapeHtml(result.slot)}" />
-        <a href="${result.url}" download="${escapeHtml(job.productName)}-${escapeHtml(result.slot)}${downloadSize}.${["grsai", "openai"].includes(job.generationProvider) ? "png" : "svg"}" title="下载图片">↓</a>
+        <a href="${result.url}" download="${escapeHtml(job.productName)}-${String((result.slotIndex??index)+1).padStart(2,'0')}-${escapeHtml(result.slot)}.${["grsai", "openai"].includes(job.generationProvider) ? "png" : "svg"}" title="下载图片">↓</a>
         <footer><strong>${escapeHtml(result.slot)}</strong></footer>
         ${job.imageVersions?`<div class="image-version-actions"><button type="button" data-regenerate-slot="${result.slotIndex}" ${!job.settled?'disabled':''}>重新生成</button><button type="button" data-version-slot="${result.slotIndex}">历史版本 · ${job.imageVersions[result.slotIndex]?.length||1}</button></div><p class="version-current">${result.sourceJobId===result.selectedSourceJobId?'当前交付图':'新版本 · 尚未设为交付图'}</p>${result.sourceJobId!==result.selectedSourceJobId?`<button type="button" data-delivery-slot="${result.slotIndex}" data-source-job="${result.sourceJobId}">设为交付图</button>`:''}`:''}
       </article>`,
@@ -1443,7 +1457,7 @@ function draftFields() {
 }
 function draftPayload() {
   const valid=state.analysis?.signature===materialSignature();
-  return {draftOriginId,fields:draftFields(),settings:Object.fromEntries(['selectedPack','imageCount','sizePresetId','targetWidth','targetHeight','quality','generationMode','createMode','testModel'].map(key=>[key,state[key]])),analysis:valid?state.analysis:null,analysisMode:$('#analysis-mode')?.checked?'plan':'standard',edits:valid?state.analysis.slots.map((slot,i)=>({title:$(`[data-plan-title="${i}"]`)?.value||slot.title,direction:$(`[data-plan-direction="${i}"]`)?.value||slot.direction})):[],referenceIds:state.reuseReferences.map(r=>r.id),pendingAnalysisRequestId,clientSavedAt:new Date().toISOString()};
+  return {draftOriginId,fields:draftFields(),settings:Object.fromEntries(['selectedPack','imageCount','sizePresetId','targetWidth','targetHeight','quality','generationMode','createMode','testModel','slotBlueprints','blueprintPack'].map(key=>[key,state[key]])),analysis:valid?state.analysis:null,analysisMode:$('#analysis-mode')?.checked?'plan':'standard',edits:valid?state.analysis.slots.map((slot,i)=>({title:$(`[data-plan-title="${i}"]`)?.value||slot.title,direction:$(`[data-plan-direction="${i}"]`)?.value||slot.direction})):[],referenceIds:state.reuseReferences.map(r=>r.id),pendingAnalysisRequestId,clientSavedAt:new Date().toISOString()};
 }
 function draftHasContent(p) {
   return p&&!p.completed&&(p.analysis||p.pendingAnalysisRequestId||p.referenceIds?.length||p.quickFiles?.length||Object.entries(p.fields||{}).some(([key,value])=>['product-name','category','audience','selling-points','product-dimensions','product-material','product-package','product-certifications','analysis-notes','quick-product-name'].includes(key)&&String(value||'').trim()));
@@ -1484,6 +1498,7 @@ function resetProjectDraft() {
   $('#project-form').reset();$('#quick-project-form').reset();
   uploadPickers.get('#reference-files').clear();uploadPickers.get('#quick-reference-files').clear();
   state.analysis=null;state.reuseReferences=[];pendingAnalysisRequestId=null;
+  $('#slot-blueprints').dataset.key='';state.slotBlueprints=undefined;state.blueprintPack=null;
   Object.assign(state,{selectedPack:'listing6',imageCount:7,sizePresetId:'amazon-square',targetWidth:2000,targetHeight:2000,quality:'low',generationMode:'native',testModel:''});
   $('#test-image-model').value='';
   $('#analysis-result').textContent='';renderReuseMaterials();renderPacks();renderSizePresets();$('#image-count').value='7';setCreateMode('standard');updateQuote();updateQuickQuote();
@@ -1548,9 +1563,10 @@ async function restoreProjectDraft(acceptedResult) {
     for(const [key,id] of Object.entries(recoveredFields))if(typeof notes[key]==='string'&&!saved.fields?.[id])$('#'+id).value=notes[key];
     if(!$('#product-name').value&&saved.analysis?.productName)$('#product-name').value=saved.analysis.productName;
     for(const [id,value] of Object.entries(saved.fields||{})){const el=document.getElementById(id);if(el&&el.closest('#project-form,#quick-project-form')&&el.type!=='file'){if(el.type==='checkbox')el.checked=Boolean(value);else el.value=value;}}
-    for(const key of ['selectedPack','imageCount','sizePresetId','targetWidth','targetHeight','quality','generationMode','createMode','testModel'])if(saved.settings?.[key]!==undefined)state[key]=saved.settings[key];
+    for(const key of ['selectedPack','imageCount','sizePresetId','targetWidth','targetHeight','quality','generationMode','createMode','testModel','slotBlueprints','blueprintPack'])if(saved.settings?.[key]!==undefined)state[key]=saved.settings[key];
     if(!state.data.modelComparison?.enabled)state.testModel='';
     $('#test-image-model').value=state.testModel||'';
+    $('#slot-blueprints').dataset.key='';
     if(!saved.settings&&saved.analysis){state.selectedPack=saved.analysis.packId||'listing6';state.imageCount=saved.analysis.slots.length;}
     state.reuseReferences=(saved.referenceIds||[]).map(id=>({id,url:`/api/uploads/${encodeURIComponent(id)}/content`}));
     renderReuseMaterials();renderPacks();renderSizePresets();$('#image-count').value=String(state.imageCount);setCreateMode(state.createMode);
@@ -1927,6 +1943,7 @@ function bindTaskActions(job) {
       "#analysis-notes": (() => { const notes = job.confirmedPlan?.notes || ""; try { return JSON.parse(notes).notes ?? notes; } catch { return notes; } })(),
     };
     for (const [id, value] of Object.entries(values)) $(id).value = value;
+    $("#slot-blueprints").dataset.key="";state.slotBlueprints=job.generationSettings?.slotBlueprints;state.blueprintPack=job.packId;
     state.selectedPack = job.packId;
     state.imageCount = job.imageCount;
     state.targetWidth = job.dimensionPlan.targetWidth;

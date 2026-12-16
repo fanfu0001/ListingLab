@@ -1,3 +1,4 @@
+import {resultFilename} from "./slot-blueprints.mjs";
 import yazl from "yazl";
 import path from "node:path";
 import { access } from "node:fs/promises";
@@ -8,7 +9,7 @@ export async function resultArchive(job, userId) {
   if (!["grsai", "openai"].includes(job.generationProvider) || !["completed", "failed"].includes(job.status) || !job.results.length) throw clientError("任务结束并有可下载图片后，才能打包下载");
   const files = (job.deliveryResults||job.results).map((result, index) => ({
     file: path.join(resultRoot, userId, result.sourceJobId||job.id, `${(result.sourceSlotIndex ?? result.slotIndex ?? index) + 1}.png`),
-    name: `${String((result.slotIndex ?? index) + 1).padStart(2, "0")}-${String(result.slot).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").slice(0, 60)}.png`
+    name: resultFilename(job,result,index)
   }));
   for (const item of files) { try { await access(item.file); } catch { throw clientError("部分结果文件不存在，暂时无法打包", 404); } }
   const zip = new yazl.ZipFile();

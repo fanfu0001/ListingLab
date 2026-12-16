@@ -159,6 +159,7 @@ async function processLegacyGeneration(db, row, generate) {
         id: `${row.id}-${index + 1}`,
         modelId: settings.model,
         promptVersion: settings.promptVersion || "commerce-v1",
+    blueprint: settings.slotBlueprints?.[index],
         slot,
         url: `/api/jobs/${row.id}/images/${index + 1}`,
         taskId: output.taskId,
@@ -310,6 +311,7 @@ export async function buildRequest(db, row, index) {
   let prompt = buildSlotPrompt({
     plannedSlot: planned,
     promptVersion: settings.promptVersion || "commerce-v1",
+    blueprint: settings.slotBlueprints?.[index],
     internalPrompt: row.internal_prompt,
     index: json(row.project_settings)?.redoSlotIndexes?.[index] ?? json(row.project_settings)?.redoSlotIndex ?? index,
     slot: json(row.quote).slots[index],

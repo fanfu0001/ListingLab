@@ -137,12 +137,12 @@ test("注册、登录、用户隔离、CSRF 和管理员权限", async (t) => {
   assert.equal(quickCreated.payload.job.quote.imageCount, 7);
   assert.deepEqual(quickCreated.payload.job.quote.slots, [
     "合规白底主图",
-    "外观设计图",
-    "可见结构图",
-    "使用场景图",
-    "轮廓与比例图",
-    "表面细节图",
-    "部件外观总览"
+    "商品外观展示图",
+    "商品尺寸与比例图",
+    "商品结构细节图",
+    "商品使用场景图",
+    "商品核心卖点图",
+    "商品选项与部件总览图"
   ]);
   assert.deepEqual(quickCreated.payload.job.referenceUploadIds, [uploadId]);
   const originalUrl = `/api/jobs/${quickCreated.payload.job.id}/references/${uploadId}`;

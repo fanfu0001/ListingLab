@@ -1,3 +1,4 @@
+import {resultFilename} from "./server/slot-blueprints.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Fastify from "fastify";
@@ -554,7 +555,7 @@ export async function buildApp() {
       return reply
         .type("image/png")
         .header("Cache-Control", "private, no-store")
-        .header("Content-Disposition", `inline; filename="image-${index}.png"`)
+        .header("Content-Disposition", `inline; filename="image-${index}.png"; filename*=UTF-8''${encodeURIComponent(resultFilename(job,job.results.find((r,i)=>(r.slotIndex??i)+1===index),index-1))}`)
         .send(buffer);
     },
   );

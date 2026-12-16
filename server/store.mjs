@@ -137,6 +137,7 @@ function buildQuote(input, modelIds = selectBackendModelIds()) {
   const total=pricing.total;
   return {
     ...baseQuote,
+    slots:settings.slotBlueprints?.map(p=>p.title)||baseQuote.slots,
     ...pricing,
     total,
     subtotal: total,
@@ -490,6 +491,7 @@ export async function createProject(db, user, input, options = {}) {
     projectQuote.slots = analysis.plan.slots.map((slot) => slot.title);
   if (options.redoSlot) projectQuote.slots = [options.redoSlot];
   if (options.redoSlots) projectQuote.slots = options.redoSlots;
+  if(options.slotBlueprints?.every(Boolean))projectQuote.generationSettings.slotBlueprints=options.slotBlueprints;
   const dimensionPlan = projectQuote.dimensionPlan;
   const canvas =
     ["grsai", "openai"].includes(provider)
@@ -536,6 +538,7 @@ export async function createProject(db, user, input, options = {}) {
     generationMode: projectQuote.generationSettings.mode,
     testModel:input.testModel||null,
     promptVersion:projectQuote.generationSettings.promptVersion,
+    slotBlueprints:projectQuote.generationSettings.slotBlueprints,
     referenceUploadIds,
     redoSlotIndex: options.redoSlotIndex,
     redoSlotIndexes: options.redoSlotIndexes,

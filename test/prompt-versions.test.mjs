@@ -17,9 +17,9 @@ test("新版副图有独立版面、文案证据与语言要求，白底主图�
  const plan=buildSlotPrompt({...base,promptVersion:"commerce-v2",plannedSlot:{type:"detail",direction:"只展示金属扣可见细节"}});
  assert.match(plan,/只展示金属扣可见细节/);assert.match(plan,/不得改变主题/);
 });
-test("新任务默认v2，可回退v1，未知版本拒绝",()=>{
+test("新任务默认v3，可回退v1，未知版本拒绝",()=>{
  const d={apiWidth:1024,apiHeight:1024,targetWidth:1024,targetHeight:1024};
- assert.equal(generationOptions({},d,{}).promptVersion,"commerce-v2");
+ assert.equal(generationOptions({},d,{}).promptVersion,"commerce-v3");
  assert.equal(generationOptions({},d,{IMAGE_PROMPT_VERSION:"commerce-v1"}).promptVersion,"commerce-v1");
  assert.equal(generationOptions({promptVersion:"commerce-v1"},d,{}).promptVersion,"commerce-v1");
  assert.throws(()=>generationOptions({promptVersion:"oops"},d,{}),/不支持/);

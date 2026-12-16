@@ -1,3 +1,4 @@
+import {buildSlotBlueprints} from "./slot-blueprints.mjs";
 import { resolvePromptVersion } from "./prompt.mjs";
 import { clientError } from "./errors.mjs";
 export const TEST_IMAGE_MODELS=['gpt-image-2-vip','gpt-image-2.6-flare','gpt-image-2.6-sunburst'];
@@ -30,9 +31,11 @@ export function generationOptions(input, dimensions, env = process.env) {
   const count = Math.max(1, Number(input.imageCount) || 1);
   const parallel=Math.min(count,imageConcurrency(env));
   const waves=Math.ceil(count/parallel);
+  const promptVersion=resolvePromptVersion(input.promptVersion || env.IMAGE_PROMPT_VERSION || "commerce-v3");
   return {
+    slotBlueprints:promptVersion==="commerce-v3"?buildSlotBlueprints(input.packId||"listing6",count,input.slotBlueprints):undefined,
     imageConcurrency:parallel,
-    promptVersion:resolvePromptVersion(input.promptVersion || env.IMAGE_PROMPT_VERSION || "commerce-v2"),
+    promptVersion,
     provider, model, quality, mode, size: `${width}x${height}`, width, height,
     targetWidth: dimensions.targetWidth, targetHeight: dimensions.targetHeight,
     requiresResize: width !== dimensions.targetWidth || height !== dimensions.targetHeight,
