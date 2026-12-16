@@ -1,3 +1,4 @@
+import {HERO_LAYOUTS} from "./prompts/v4.mjs";
 import {buildSlotBlueprints} from "./slot-blueprints.mjs";
 import { resolvePromptVersion } from "./prompt.mjs";
 import { clientError } from "./errors.mjs";
@@ -31,9 +32,9 @@ export function generationOptions(input, dimensions, env = process.env) {
   const count = Math.max(1, Number(input.imageCount) || 1);
   const parallel=Math.min(count,imageConcurrency(env));
   const waves=Math.ceil(count/parallel);
-  const promptVersion=resolvePromptVersion(input.promptVersion || env.IMAGE_PROMPT_VERSION || "commerce-v3");
+  const promptVersion=resolvePromptVersion(input.promptVersion || env.IMAGE_PROMPT_VERSION || "commerce-v4");
   return {
-    slotBlueprints:promptVersion==="commerce-v3"?buildSlotBlueprints(input.packId||"listing6",count,input.slotBlueprints):undefined,
+    slotBlueprints:["commerce-v3","commerce-v4"].includes(promptVersion)?buildSlotBlueprints(input.packId||"listing6",count,input.slotBlueprints).map((p,i)=>promptVersion==="commerce-v4"&&!input.slotBlueprints?.[i]?.layout?{...p,layout:p.role==="main"?HERO_LAYOUTS[0]:input.packId==="aplus"?"横幅大幅主视觉，商品与标题形成清楚层级，辅助信息集中排列；"+p.layout:HERO_LAYOUTS[i===0?1:((i-1)%(HERO_LAYOUTS.length-1))+1]}:p):undefined,
     imageConcurrency:parallel,
     promptVersion,
     provider, model, quality, mode, size: `${width}x${height}`, width, height,
