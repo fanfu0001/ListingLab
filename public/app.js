@@ -574,17 +574,9 @@ function renderRecentProjects() {
 }
 
 function renderPacks() {
-  $("#pack-grid").innerHTML = state.data.packs
-    .map((pack) => {
-      const selected = pack.id === state.selectedPack;
-      return `
-      <button class="pack-card ${selected ? "is-selected" : ""}" data-pack-id="${pack.id}" type="button" aria-pressed="${selected}">
-        <strong>${escapeHtml(pack.name)}</strong>
-        <small>${pack.slots.slice(0, 3).map(escapeHtml).join(" · ")}${pack.slots.length > 3 ? "…" : ""}</small>
-        <span>张数可自行选择</span>
-      </button>`;
-    })
-    .join("");
+  const packSelect = $("#pack-grid");
+  packSelect.replaceChildren(...state.data.packs.map(pack => new Option(pack.name, pack.id)));
+  packSelect.value = state.selectedPack;
 }
 
 function renderSizePresets() {
@@ -769,10 +761,10 @@ function bindProjectControls() {
     ),
   );
 
-  $("#pack-grid").addEventListener("click", (event) => {
-    const card = event.target.closest("[data-pack-id]");
-    if (!card) return;
-    state.selectedPack = card.dataset.packId;
+  $("#edit-plan").onclick = () => $("#slot-blueprints-panel").showModal();
+  $("#done-plan").onclick = () => $("#slot-blueprints-panel").close();
+  $("#pack-grid").addEventListener("change", (event) => {
+    state.selectedPack = event.target.value;
     state.imageCount = state.data.packs.find(pack => pack.id === state.selectedPack).count;
     $("#image-count").value = String(state.imageCount);
     if (state.analysis) { state.analysis = null; $("#analysis-result").textContent = "交付类型已改变，请重新分析当前方案。"; }
@@ -824,6 +816,7 @@ function renderSlotBlueprints(quotation){
 let quoteVersion = 0;
 let quickQuoteVersion = 0;
 async function updateQuote() {
+  $(".dimension-inputs").hidden = $("#size-preset").value !== "custom";
   const version = ++quoteVersion;
   try {
     const quotation = await api("/api/quote", {

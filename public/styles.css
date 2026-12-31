@@ -850,3 +850,79 @@ small { font-size: 14px; }
 #project-form .size-config-card > * { margin-block: 0; min-width: 0; }
 #model-comparison-panel .muted { margin: 7px 0 0; }
 #project-form #product-upload-zone { background-color: #fffbf8; }
+
+/* Compact creation workspace */
+.main-area:not(:has(#view-create.is-active)) .draft-toolbar { display:none }
+.main-area:has(#view-create.is-active) .topbar {
+  max-width:calc(1200px + 2 * clamp(28px,4.2vw,68px)); min-height:90px; padding-block:18px; gap:12px;
+}
+.topbar .draft-toolbar { padding:0; margin:0; background:none; border:0 }
+.topbar #draft-status { max-width:240px; font-size:13px; line-height:1.45 }
+#project-form.create-layout { max-width:1200px }
+#project-form .form-main { display:block; background:white; border:1px solid var(--line); border-radius:20px; padding:0 clamp(14px,2vw,28px) }
+#project-form .form-section { border:0; border-radius:0; box-shadow:none; padding:18px 0; overflow:visible }
+#project-form .form-section + .form-section { border-top:1px solid var(--line) }
+#project-form .section-copy { margin-bottom:13px }
+#project-form .section-copy h3 { font-size:20px; line-height:30px }
+#project-form .form-grid, #project-form .settings-grid { display:grid; gap:12px 16px; margin:0 }
+#project-form .settings-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
+#project-form .field { min-width:0; margin:0; gap:5px }
+#project-form .field > span { font-size:16px }
+#project-form .field :is(input,select,textarea) { min-width:0; padding:8px 12px; border-radius:9px; line-height:1.45 }
+#project-form .field textarea { field-sizing:content; min-height:42px; max-height:240px }
+#project-form #selling-points { min-height:82px }
+#project-form .form-grid + .field, #project-form .dimension-inputs { margin-top:12px }
+#project-form .upload-strip { display:flex; align-items:center; gap:14px; min-width:0 }
+#project-form #product-upload-zone { flex:1 0 260px; min-height:96px; padding:10px; margin:0; border-width:1px }
+#project-form #product-upload-zone label { gap:3px }
+#project-form .upload-icon { display:none }
+#product-upload-zone strong::before { content:"＋ "; color:var(--orange) }
+.upload-strip .upload-previews:not(:empty) { display:flex; overflow-x:auto; max-width:70%; margin:0; padding:6px }
+.upload-strip .upload-preview { flex:0 0 88px }
+.upload-strip .upload-preview img { height:84px; object-fit:contain }
+.upload-strip figcaption { display:none }
+#project-form .material-analysis { margin:12px 0 0; padding:10px 14px; border-radius:10px }
+#project-form .material-analysis summary { font-size:15px }
+#project-form #edit-plan { margin-top:14px; padding:8px 14px; background:#fff3eb; color:#a63a08; border:0; min-height:36px }
+#slot-blueprints-panel { width:min(760px,94vw); max-height:85dvh; padding:24px; border:0; border-radius:18px; color:var(--ink) }
+#slot-blueprints-panel::backdrop { background:#101b3066 }
+#slot-blueprints-panel details { padding:12px 0; border-top:1px solid var(--line) }
+#slot-blueprints-panel summary { cursor:pointer }
+#slot-blueprints-panel details[open] summary { margin-bottom:12px }
+#project-form .quote-card { position:sticky; top:auto; bottom:12px; z-index:8; display:flex; gap:18px; align-items:center; margin-top:12px; padding:12px 20px; border-radius:16px; flex-wrap:wrap }
+.brief-quote { display:flex; align-items:center; gap:14px; flex-wrap:wrap; font-size:15px }
+.brief-quote span { color:#d5deee }
+.total-inline { margin-left:auto; white-space:nowrap }
+.total-inline strong { color:#ffab76; font-size:22px }
+#project-form #submit-project { width:auto; margin:0; padding:12px 26px }
+#project-form :is(input,select,textarea) { scroll-margin-bottom:160px }
+@media(min-width:1050px) {
+  #project-form :is(#create-step-2,.compact-facts) > .form-grid { grid-template-columns:repeat(4,minmax(0,1fr)) }
+}
+@media(max-width:1050px) {
+  #project-form .settings-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .topbar-actions:has(.draft-toolbar) { flex-wrap:wrap }
+  #project-form .quote-card { bottom:82px }
+}
+@media(max-width:700px) {
+  #project-form .form-grid,#project-form .settings-grid { grid-template-columns:1fr }
+  #project-form .upload-strip { display:block }
+  .upload-strip .upload-previews:not(:empty) { max-width:100% }
+  #project-form .quote-card { padding:10px; gap:8px }
+  .brief-quote { font-size:13px; gap:8px; width:100% }
+  .total-inline { margin:0 auto 0 0; font-size:14px }
+  #project-form #submit-project { padding:10px 14px }
+}
+#project-form #reuse-materials { min-width:0; margin:0; padding:0; border:0; max-width:58% }
+#reuse-materials h3 { font-size:14px; margin:0 0 4px }
+#reuse-materials .original-gallery-grid { display:flex; overflow:auto; gap:8px; margin:0; padding:0 }
+#reuse-materials .original-gallery-grid figure { flex:0 0 84px; margin:0 }
+#reuse-materials .original-gallery-grid img { height:58px; object-fit:contain }
+#project-form .upload-strip > .upload-previews:empty { display:none }
+#project-form .compact-facts .field textarea { min-height:42px }
+#project-form .material-analysis { padding:7px 12px }
+@media(max-width:700px) { #project-form #reuse-materials { max-width:100% } }
+#project-form .upload-strip { flex-wrap:wrap }
+#project-form #product-upload-zone { min-width:0; flex-basis:min(260px,100%) }
+#reuse-materials .original-gallery-grid button { border:0; border-radius:6px; padding:4px 8px; background:#f3f5f8; font-size:13px; color:var(--ink); cursor:pointer }
+#reuse-materials .original-gallery-grid button:hover { background:#fff1e9; color:#a63a08 }

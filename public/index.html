@@ -259,7 +259,7 @@
             <p class="eyebrow" id="page-eyebrow">OVERVIEW</p>
             <h1 id="page-title">今天想做什么产品？</h1>
           </div>
-          <div class="topbar-actions">
+          <div class="topbar-actions"><div class="draft-toolbar"><p id="draft-status" class="muted" role="status">资料、图片和分析结果自动保存到当前账号。</p><button type="button" id="draft-new">新建空白项目</button><button type="button" id="draft-history">历史草稿</button></div>
             <button class="credit-pill" type="button" data-view="credits" aria-label="查看积分">
               <span>可用积分</span><strong id="top-balance">—</strong><b>积分</b>
             </button>
@@ -344,33 +344,32 @@
                   <div class="section-number">01</div>
                   <div class="section-copy">
                     <h3>上传产品图片</h3>
-                    <p>先上传清晰的产品实拍和细节图，作为商品外观依据。</p>
                   </div>
-                  <div class="draft-toolbar"><p id="draft-status" class="muted" role="status">资料、图片和分析结果自动保存到当前账号。</p><button type="button" id="draft-new">新建空白项目</button><button type="button" id="draft-history">历史草稿</button></div>
-                  <div class="upload-zone" id="product-upload-zone" tabindex="-1">
+
+                  <div class="upload-strip"><div class="upload-zone" id="product-upload-zone" tabindex="-1">
                     <input id="reference-files" type="file" accept="image/png,image/jpeg,image/webp" multiple />
                     <label for="reference-files">
-                      <span class="upload-icon">↥</span>
-                      <strong>上传真实产品图和参考图</strong>
+                      <span class="upload-icon">＋</span>
+                      <strong>添加产品图或参考图</strong>
                       <small id="upload-note">支持 JPG、PNG、WEBP，建议 3–8 张</small>
                     </label>
                   </div>
-                  <section id="upload-reuse-anchor"></section>
-</section><section class="panel form-section" id="create-step-2"><div class="section-number">02</div><div class="section-copy"><h3>填写产品信息</h3><p>填写产品名称、目标站点和核心卖点。卖点必填，越具体越有助于表达商品优势。</p></div>
+                  <section id="upload-reuse-anchor"></section></div>
+</section><section class="panel form-section" id="create-step-2"><div class="section-number">02</div><div class="section-copy"><h3>填写产品信息</h3></div>
                   <div class="form-grid two-cols">
                     <label class="field"><span>产品名称 <b>*</b></span><input id="product-name" name="productName" required placeholder="例如：户外折叠露营灯" /></label>
                     <label class="field"><span>目标站点</span><select id="marketplace" name="marketplace"><option>美国站</option><option>英国站</option><option>德国站</option><option>法国站</option><option>日本站</option></select></label>
                     <label class="field"><span>产品品类</span><input id="category" name="category" placeholder="例如：Outdoor Lighting" /></label>
                     <label class="field"><span>目标人群</span><input id="audience" name="audience" placeholder="例如：欧美露营爱好者" /></label>
                   </div>
-                  <label class="field"><span>核心卖点 <b>*</b> <small>必填 · 越详细越好</small></span><textarea id="selling-points" name="sellingPoints" rows="6" required placeholder="请详细描述真实卖点，建议每行一条，包含材质、功能、使用场景、适用人群及差异化优势；仅填写有依据的信息。例如：&#10;可折叠，便于收纳&#10;三档亮度&#10;USB-C 充电"></textarea></label>
-</section><section class="panel form-section" id="create-step-3"><div class="section-number">03</div><div class="section-copy"><h3>补充产品资料</h3><p>补充尺寸、材质和包装等真实资料；未知项留空，不凭空猜测。</p></div>
-                  <details class="product-facts" open><summary>商品资料与来源（未知项留空，不猜测）</summary><div class="form-grid two-cols">
-                    <label class="field"><span>真实尺寸与单位</span><textarea id="product-dimensions" rows="2" placeholder="例如：长120 mm；仅填写有依据的数值"></textarea></label>
-                    <label class="field"><span>材质</span><textarea id="product-material" rows="2" placeholder="供应商确认的材质，不能仅凭照片猜测"></textarea></label>
-                    <label class="field"><span>实际包装清单与数量</span><textarea id="product-package" rows="2" placeholder="每次购买实际包含什么；颜色选项不等于套装"></textarea></label>
-                    <label class="field"><span>性能、认证及依据</span><textarea id="product-certifications" rows="2" placeholder="仅填写有文件佐证且适用本商品的信息"></textarea></label>
-                  </div><label class="field"><span>以上资料来源</span><input id="facts-source" placeholder="例如：供应商规格书2026-12-01 / 实测记录" /></label><p class="muted">填写资料不等于平台核实；发布前需核对尺寸、性能、认证与包装依据。</p></details>
+                  <label class="field"><span>核心卖点 <b>*</b> <small>必填 · 越详细越好</small></span><textarea id="selling-points" name="sellingPoints" rows="3" required placeholder="每行一个卖点，写清功能、使用场景和优势。例如：可折叠收纳，适合露营携带。"></textarea></label>
+</section><section class="panel form-section" id="create-step-3"><div class="section-number">03</div><div class="section-copy"><h3>补充产品资料（选填）</h3></div>
+                  <div class="compact-facts"><div class="form-grid two-cols">
+                    <label class="field"><span>真实尺寸与单位</span><textarea id="product-dimensions" rows="1" placeholder="例如：长 120 mm"></textarea></label>
+                    <label class="field"><span>材质</span><textarea id="product-material" rows="1" placeholder="以供应商资料为准"></textarea></label>
+                    <label class="field"><span>实际包装清单与数量</span><textarea id="product-package" rows="1" placeholder="如：灯 × 1、充电线 × 1"></textarea></label>
+                    <label class="field"><span>性能、认证及依据</span><textarea id="product-certifications" rows="1" placeholder="仅填有依据的信息"></textarea></label>
+                  </div><label class="field"><span>以上资料来源</span><input id="facts-source" placeholder="例如：供应商规格书2026-12-01 / 实测记录" /></label></div>
                   <section id="reuse-materials" class="reuse-materials" hidden></section>
                   <details class="material-analysis"><summary class="material-analysis-heading">素材分析与方案确认 · 可选</summary><div class="material-analysis-body"><p id="analysis-config-note"></p><details class="analysis-notes-panel"><summary>补充说明（选填）</summary><label class="field"><span>补充说明（选填） / 回答待确认问题</span><textarea id="analysis-notes" rows="3" placeholder="通常无需填写；仅在需要指定销售颜色、部件或补充图片看不到的信息时填写"></textarea></label></details><button type="button" id="analyze-materials" class="button button-small">分析上传素材并规划图片</button><div id="analysis-result"></div></div></details>
                 </section>
@@ -379,12 +378,8 @@
                   <div class="section-number">04</div>
                   <div class="section-copy">
                     <h3>确认图片规格并生成</h3>
-                    <p>最后选择交付类型、张数、图片尺寸和生成质量，核对预计积分后再确认生成。</p>
                   </div>
-                  <div class="pack-grid" id="pack-grid"></div>
-                  <details class="product-facts" id="slot-blueprints-panel"><summary>逐张图片规划 · 用途 / 内容 / 排版</summary><p class="muted">可直接使用默认规划，或展开修改。启用素材分析时以已确认方案为准；文件名不作为商品事实依据。</p><div id="slot-blueprints"></div></details>
-                  <div class="image-count-box">
-                    <label class="field" for="image-count">
+                  <div class="settings-grid"><label class="field"><span>图片类型</span><select id="pack-grid"></select></label><label class="field" for="image-count">
                       <span>生成张数 <b>*</b></span>
                       <select id="image-count" name="imageCount">
                         <option value="1">1 张</option>
@@ -418,40 +413,23 @@
                         <option value="29">29 张</option>
                         <option value="30">30 张</option>
                       </select>
-                      <small>可以选择 1–30 张，积分按实际张数计算。</small>
-                    </label>
-                  </div>
-                  <div class="size-config-card">
-                      <label class="field"><span>图片尺寸方案 <b>*</b></span><select id="size-preset" name="sizePresetId"></select></label>
-                    <div class="form-grid two-cols dimension-inputs">
+
+                    </label><label class="field"><span>生成质量</span><select id="generation-quality"><option value="low">Low · 基础</option><option value="medium">Medium · 标准</option><option value="high">High · 精细</option></select></label><label class="field"><span>图片尺寸方案 <b>*</b></span><select id="size-preset" name="sizePresetId"></select></label><label class="field"><span>画布策略</span><select id="generation-mode"><option value="native">按交付尺寸选择生成画布</option><option value="economy">节省模式 · 最长边约 1024</option></select></label><div id="model-comparison-panel" hidden><label class="field"><span>生图模型（内测）</span><select id="test-image-model"><option value="">自动分配（按尺寸和质量）</option><option value="gpt-image-2-vip">GPT Image 2 VIP · 当前基准</option><option value="gpt-image-2.6-flare">GPT Image 2.6 Flare</option><option value="gpt-image-2.6-sunburst">GPT Image 2.6 Sunburst</option></select></label></div></div><div class="form-grid two-cols dimension-inputs">
                       <label class="field"><span>最终宽度（像素）</span><input id="target-width" name="targetWidth" type="number" min="100" max="10000" step="1" value="2000" required /></label>
                       <label class="field"><span>最终高度（像素）</span><input id="target-height" name="targetHeight" type="number" min="100" max="10000" step="1" value="2000" required /></label>
                     </div>
-                    <div class="form-grid two-cols">
-                      <label class="field"><span>生成质量</span><select id="generation-quality"><option value="low">Low · 基础</option><option value="medium">Medium · 标准</option><option value="high">High · 精细</option></select></label>
-                      <label class="field"><span>画布策略</span><select id="generation-mode"><option value="native">按交付尺寸选择生成画布</option><option value="economy">节省模式 · 最长边约 1024</option></select></label>
-                    </div>
-                    <section id="model-comparison-panel" hidden><label class="field"><span>生图模型（内测）</span><select id="test-image-model"><option value="">自动分配（按尺寸和质量）</option><option value="gpt-image-2-vip">GPT Image 2 VIP · 当前基准</option><option value="gpt-image-2.6-flare">GPT Image 2.6 Flare</option><option value="gpt-image-2.6-sunburst">GPT Image 2.6 Sunburst</option></select></label><p class="muted">三个内测模型均为 80 积分/张，可使用相同素材和参数对比效果。</p></section>
-                    <p class="dimension-help">按填写的宽高交付。若模型不支持该尺寸或选择节省模式，生成后会裁切、缩放至指定尺寸。</p>
-                  </div>
-                  <div class="check-row">
-                    <label><input type="checkbox" checked /><span>保持产品外观、颜色与结构一致</span></label>
-                    <label><input type="checkbox" checked /><span>按全新构图设计，不照搬竞品</span></label>
-                  </div>
+                  <button type="button" id="edit-plan" class="button">编辑逐图方案 →</button>
+                  <dialog id="slot-blueprints-panel" aria-label="逐张图片规划">
+                    <h3>逐张图片规划</h3><p class="muted">可直接使用默认规划，或展开修改。启用素材分析时以已确认方案为准；文件名不作为商品事实依据。</p><div id="slot-blueprints"></div>
+                    <button type="button" class="button button-primary" id="done-plan">完成</button>
+                  </dialog>
                 </section>
               </div>
-
               <aside class="quote-card">
-                <div class="quote-head"><p class="eyebrow">ORDER SUMMARY</p><h3>本次预计</h3></div>
-                <div class="quote-line"><span>交付内容</span><strong id="quote-pack">—</strong></div>
-                <div class="quote-line"><span>预计出图</span><strong id="quote-count">—</strong></div>
-                <div class="quote-line"><span>尺寸要求</span><strong id="quote-size">系统默认</strong></div>
-                <p id="quote-generation" class="generation-summary"></p>
-                <div class="quote-divider"></div>
-                <div class="quote-total"><span>预计扣除</span><div><strong id="quote-total">—</strong><small>积分</small></div></div>
-                <p class="quote-policy">按成功交付张数扣除积分，失败部分释放冻结积分。真实生图会消耗后台服务商账户余额。</p>
-                <button class="button button-primary full" id="submit-project" type="submit">确认规格并生成 <span>→</span></button>
-                <p class="secure-note">● 素材仅用于本次生成任务</p>
+                <div class="brief-quote"><strong id="quote-pack"></strong><span id="quote-size"></span><span id="quote-count"></span></div>
+                <span id="quote-generation" hidden></span>
+                <div class="total-inline">预计消耗 <strong id="quote-total">—</strong> 积分</div>
+                <button class="button button-primary" id="submit-project" type="submit">确认生成 →</button>
               </aside>
             </form>
           </section>
