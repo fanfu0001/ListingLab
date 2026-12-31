@@ -69,6 +69,17 @@ export async function settleGeneration(db, row, results, error = "") {
   });
 }
 
+async function applyRevision(row, prompt, images) {
+  const revision = json(row.project_settings)?.revision;
+  if (!revision || !row.parent_job_id) return {prompt, images};
+  const file = path.join(resultRoot, row.user_id, revision.jobId, `${revision.index + 1}.png`);
+  const original = await readFile(file);
+  return {
+    images: [`data:image/png;base64,${original.toString("base64")}`, ...images],
+    prompt: prompt + "\n单张修图：第一张参考图是待修改的版本，其余参考图用于核对商品。以第一张图为基础，在符合商品事实和主图规范的前提下优先执行以下修改。未提及的构图、文字和商品细节尽量保持不变。不要把修改要求本身印在图上。\n修改要求：" + revision.prompt,
+  };
+}
+
 async function processLegacyGeneration(db, row, generate) {
   const results = json(row.results) || [];
   try {
@@ -140,8 +151,7 @@ async function processLegacyGeneration(db, row, generate) {
         row.id,
       ]);
       const output = await generate({
-        prompt,
-        images: slotImages,
+        ...await applyRevision(row, prompt, slotImages),
         model: settings.model,
         size: settings.size,
         quality: settings.quality,
@@ -333,8 +343,7 @@ export async function buildRequest(db, row, index) {
   return {
     operationId: openAIOperationId(row.id,index),
     userId: row.user_id,
-    prompt,
-    images: selected,
+    ...await applyRevision(row, prompt, selected),
     model: settings.model,
     size: settings.size,
     quality: settings.quality,

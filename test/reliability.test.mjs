@@ -29,6 +29,7 @@ const png = await sharp({
 const create = (name, count = 1, extra = {}) =>
   createProject(db, user, {
     productName: name,
+    sellingPoints: "轻便易收纳",
     packId: "listing6",
     imageCount: count,
     targetWidth: 1024,
@@ -269,17 +270,24 @@ test("中间图失败仍保留后续成功图，下载索引和ZIP正确，找�
   assert.equal(job.supplierTasks.length, 3);
   const estimate = await redoTask(db, user, a.job.id, { slotIndex: 2 });
   assert.equal(estimate.imageCount, 1);
+  await assert.rejects(redoTask(db,user,a.job.id,{slotIndex:2,baseVersion:"unknown",editPrompt:"调整背景"},true),/原图版本不存在/);
   const redo = await redoTask(
     db,
     user,
     a.job.id,
-    { slotIndex: 2, requestKey: "redo-idempotent-request-001" },
+    { slotIndex: 2, baseVersion:a.job.id, editPrompt:"背景改成浅灰色", requestKey: "redo-idempotent-request-001" },
     true,
   );
   assert.equal(redo.job.id,a.job.id);
   const child=(await db.query("SELECT * FROM jobs WHERE parent_job_id=$1 ORDER BY created_at DESC LIMIT 1",[a.job.id])).rows[0];
   assert.equal(child.project_settings.redoSlotIndex,2);
-  await processGeneration(db,child,client);
+  let revisionRequest;
+  await processGeneration(db,child,{...client,submit(request){
+    revisionRequest=request;
+    return client.submit(request);
+  }});
+  assert.match(revisionRequest.prompt,/背景改成浅灰色/);
+  assert.match(revisionRequest.images[0],/^data:image\/png;base64,/);
   const combined=await getJob(db,user,a.job.id);
   assert.equal(combined.results.length,3);
   assert.equal(combined.imageVersions[2].length,2);
@@ -400,7 +408,7 @@ test("供应商等待期间仍占用并发，同账号下一任务不会抢跑�
     db,
     { id: "user_concurrency" },
     {
-      productName: "其他账号C",
+      productName: "其他账号C", sellingPoints: "轻便",
       packId: "main1",
       imageCount: 1,
       targetWidth: 1024,

@@ -229,6 +229,15 @@ export async function redoTask(db, user, id, input, create = false) {
   const index = indexes[0];
   if (!Number.isInteger(index) || index < 0 || index >= source.imageCount)
     throw clientError("图位无效");
+  const editPrompt = retryFailed ? "" : (input.editPrompt ?? "");
+  if (typeof editPrompt !== "string" || editPrompt.length > 1500)
+    throw clientError("修改要求最多填写1500个字符");
+  let revision;
+  if (editPrompt.trim()) {
+    const base = source.imageVersions?.[index]?.find(v => v.sourceJobId === input.baseVersion);
+    if (!base) throw clientError("原图版本不存在，请刷新后重试");
+    revision = { prompt: editPrompt.trim(), jobId: base.sourceJobId, index: base.sourceSlotIndex };
+  }
   const snapshot = source.projectSettings || {};
   const payload = {
     ...snapshot,
@@ -278,6 +287,7 @@ export async function redoTask(db, user, id, input, create = false) {
     return {job:await getJob(db,user,id)};
   }
   const created=await createProject(db, user, payload, {
+    revision,
     parentJobId: source.parentJobId||id,
     redoSlotIndex: snapshot.redoSlotIndex ?? index,
     redoSlots: indexes.map(i=>source.quote.slots[i]),

@@ -898,12 +898,21 @@ function submittedFields(data = {}) {
     .map(([key,label]) => `<p class="submitted-field"><strong>${label}：</strong>${escapeHtml(data[key])}</p>`).join("");
 }
 
-function confirmGeneration(quotation, title, fields) {
+function confirmGeneration(quotation, title, fields, revision) {
   return new Promise((resolve) => {
     const dialog = document.createElement("dialog");
     dialog.className = "generation-confirmation";
     const settings = quotation.generationSettings;
     dialog.innerHTML = `<h2>确认生成任务</h2>${fields ? submittedFields(fields) : `<p>${escapeHtml(title)}</p>`}<dl><dt>张数</dt><dd>${quotation.imageCount} 张，最多 ${settings.imageConcurrency||1} 张同时生成</dd><dt>交付尺寸</dt><dd>${quotation.dimensionPlan.finalSize} px</dd><dt>生成尺寸与质量</dt><dd>${settings.width} × ${settings.height} 像素 · ${{ low: "基础", medium: "标准", high: "精细" }[settings.quality] || settings.quality}</dd><dt>图片规划</dt><dd>${quotation.slots.map((slot,i)=>escapeHtml(`${i+1}. ${slot}`)).join("<br>")}</dd><dt>收费明细</dt><dd>${escapeHtml(quotation.pricingNote)}</dd><dt>本次预留积分</dt><dd>${formatNumber(quotation.total)} 积分</dd><dt>预计等待</dt><dd>${escapeHtml(settings.waitEstimate)}</dd></dl><p class="muted">提交后先从可用积分中预留本次费用，完成后按成功张数扣除，未交付部分自动释放。预留不是额外收费。</p><p class="muted">${title.startsWith("仅重做") ? "本次重做单独计费；原任务已成功交付的费用不退回，原图片继续保留。" : "实际生图也会产生服务商费用，网站积分与服务商余额分别记账。"}</p><div class="confirmation-actions"><button type="button" data-cancel-generation>返回修改</button><button type="button" data-confirm-generation>确认并开始生成</button></div>`;
+    if (revision) {
+      dialog.querySelector("h2").textContent = "重新生成单张图片";
+      dialog.querySelector("dl").insertAdjacentHTML("beforebegin", `
+        <label class="field revision-field">
+          <span>修改要求 <small>选填 · 仅影响这张图</small></span>
+          <textarea rows="3" maxlength="1500" placeholder="例如：把背景改成浅灰色，放大产品细节，保留原来的角度和文字。"></textarea>
+          <small>填写后会参考当前图片修改，留空则按原方案重新生成。旧图保留在历史版本中。</small>
+        </label>`);
+    }
     let accepted = false;
     dialog
       .querySelector("[data-cancel-generation]")
@@ -911,6 +920,7 @@ function confirmGeneration(quotation, title, fields) {
     dialog
       .querySelector("[data-confirm-generation]")
       .addEventListener("click", () => {
+        if (revision) revision.editPrompt = dialog.querySelector(".revision-field textarea").value.trim();
         accepted = true;
         dialog.close();
       });
@@ -1931,7 +1941,8 @@ function bindTaskActions(job) {
     button.disabled=true;
     try{if(await retryPendingTask())return;const payload={slotIndex:Number(button.dataset.regenerateSlot)};
       const estimate=await api(`/api/jobs/${job.id}/redo-quote`,{method:'POST',body:JSON.stringify(payload)});
-      if(!await confirmGeneration(estimate,'重新生成：'+estimate.slots[0]))return;
+      payload.baseVersion = job.results.find(r => r.slotIndex === payload.slotIndex)?.sourceJobId;
+      if(!await confirmGeneration(estimate,estimate.slots[0],null,payload))return;
       await createOnce(`/api/jobs/${job.id}/redo`,payload);state.data=await api('/api/bootstrap');await openJob(job.id,false);showToast('正在原任务生成新版本，旧图保留');
     }catch(e){showToast(e.message);}finally{button.disabled=false;}
   });

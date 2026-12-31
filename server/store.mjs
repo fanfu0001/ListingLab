@@ -428,7 +428,7 @@ export async function createProject(db, user, input, options = {}) {
   if (provider === "openai" && !process.env.OPENAI_API_KEY)
     throw clientError("OpenAI API密钥尚未配置，请由负责人配置独立测试项目");
   if (input.quickMode) throw clientError("一键铺货生图已停用，请使用标准创建");
-  if (!String(input.sellingPoints || "").trim()) throw clientError("请详细填写核心卖点");
+  if (!options.parentJobId && !String(input.sellingPoints || "").trim()) throw clientError("请详细填写核心卖点");
   const quickMode = false;
   let analysis;
   if (
@@ -542,6 +542,7 @@ export async function createProject(db, user, input, options = {}) {
     promptVersion:projectQuote.generationSettings.promptVersion,
     slotBlueprints:projectQuote.generationSettings.slotBlueprints,
     referenceUploadIds,
+    revision: options.revision,
     redoSlotIndex: options.redoSlotIndex,
     redoSlotIndexes: options.redoSlotIndexes,
     draftOriginId:typeof input.draftOriginId==='string'?input.draftOriginId.slice(0,100):null,
