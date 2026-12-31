@@ -794,7 +794,7 @@ small { font-size: 14px; }
 #job-detail .image-version-actions{flex-wrap:wrap;gap:6px;padding:8px}#job-detail .image-version-actions button{padding:6px 8px;font-size:12px}
 
 /* Sequential product creation */
-#project-form.create-layout { display: block; max-width: 1000px; margin-inline: auto; }
+#project-form.create-layout { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 1440px; gap: 20px; align-items: start; margin-inline: auto; }
 #project-form .form-main { display: grid; gap: 18px; }
 #project-form .form-section { padding: clamp(16px, 2vw, 24px); scroll-margin-top: 18px; }
 #project-form :is(.section-copy, .quote-head) h3 {
@@ -826,7 +826,7 @@ small { font-size: 14px; }
 
 /* Keep the creation header and steps on one centered column. */
 .main-area:has(#view-create.is-active) > .topbar {
-  max-width: calc(1000px + 2 * clamp(28px, 4.2vw, 68px));
+  max-width: calc(1440px + 2 * clamp(28px, 4.2vw, 68px));
   margin-inline: auto;
   flex-wrap: wrap;
 }
@@ -850,3 +850,31 @@ small { font-size: 14px; }
 #project-form .size-config-card > * { margin-block: 0; min-width: 0; }
 #model-comparison-panel .muted { margin: 7px 0 0; }
 #project-form #product-upload-zone { background-color: #fffbf8; }
+
+#project-form .form-main, #project-form .generation-column { min-width: 0; }
+#project-form .form-section { padding: 20px; }
+#project-form .form-main { gap: 14px; }
+#project-form .form-grid { gap: 12px; }
+#project-form .field { min-width: 0; margin-bottom: 10px; }
+#project-form .field :is(input, select, textarea) { padding: 9px 11px; min-width: 0; }
+#project-form #product-upload-zone label { min-height: 108px; padding: 12px; }
+#project-form .pack-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+#project-form .pack-card { padding: 10px 4px; min-height: 54px; text-align: center; border-radius: 10px; }
+#project-form .pack-card strong { font-size: 15px; max-width: none; }
+#project-form .pack-card :is(small,span), #project-form .pack-card::after { display: none; }
+#project-form .pack-card.is-selected { background: #fff3ea; color: #a93c09; }
+#project-form .image-count-box, #project-form .size-config-card {
+  border: 0; padding: 0; background: transparent; margin: 14px 0 0; gap: 12px;
+}
+#project-form .image-count-box .field { max-width: none; }
+#project-form .generation-column .field { margin: 0; }
+#project-form .generation-column .field > span { font-size: 16px; }
+#project-form .image-count-box small, #project-form .quote-head { display: none; }
+#project-form .quote-card { padding: 20px; margin-top: 14px; }
+#project-form .quote-line { padding: 4px 0; }
+#project-form .quote-policy, #project-form #quote-generation { color: #c4cedf; font-size: 14px; }
+#project-form .check-row { flex-wrap: wrap; gap: 8px; }
+@media (min-width: 1160px) {
+  #project-form.create-layout { grid-template-columns: minmax(0, 1.8fr) minmax(380px, 1fr); }
+  #project-form .generation-column { position: sticky; top: min(16px, calc(100dvh - var(--settings-height, 0px) - 16px)); }
+}

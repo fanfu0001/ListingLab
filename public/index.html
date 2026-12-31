@@ -356,14 +356,14 @@
                     </label>
                   </div>
                   <section id="upload-reuse-anchor"></section>
-</section><section class="panel form-section" id="create-step-2"><div class="section-number">02</div><div class="section-copy"><h3>填写产品信息</h3><p>填写产品名称、目标站点和核心卖点。卖点必填，越具体越有助于表达商品优势。</p></div>
+</section><section class="panel form-section" id="create-step-2"><div class="section-number">02</div><div class="section-copy"><h3>填写产品信息</h3><p>每行填写一个卖点，尽量具体。</p></div>
                   <div class="form-grid two-cols">
                     <label class="field"><span>产品名称 <b>*</b></span><input id="product-name" name="productName" required placeholder="例如：户外折叠露营灯" /></label>
                     <label class="field"><span>目标站点</span><select id="marketplace" name="marketplace"><option>美国站</option><option>英国站</option><option>德国站</option><option>法国站</option><option>日本站</option></select></label>
                     <label class="field"><span>产品品类</span><input id="category" name="category" placeholder="例如：Outdoor Lighting" /></label>
                     <label class="field"><span>目标人群</span><input id="audience" name="audience" placeholder="例如：欧美露营爱好者" /></label>
                   </div>
-                  <label class="field"><span>核心卖点 <b>*</b> <small>必填 · 越详细越好</small></span><textarea id="selling-points" name="sellingPoints" rows="6" required placeholder="请详细描述真实卖点，建议每行一条，包含材质、功能、使用场景、适用人群及差异化优势；仅填写有依据的信息。例如：&#10;可折叠，便于收纳&#10;三档亮度&#10;USB-C 充电"></textarea></label>
+                  <label class="field"><span>核心卖点 <b>*</b> <small>必填 · 越详细越好</small></span><textarea id="selling-points" name="sellingPoints" rows="4" required placeholder="请详细描述真实卖点，建议每行一条，包含材质、功能、使用场景、适用人群及差异化优势；仅填写有依据的信息。例如：&#10;可折叠，便于收纳&#10;三档亮度&#10;USB-C 充电"></textarea></label>
 </section><section class="panel form-section" id="create-step-3"><div class="section-number">03</div><div class="section-copy"><h3>补充产品资料</h3><p>补充尺寸、材质和包装等真实资料；未知项留空，不凭空猜测。</p></div>
                   <details class="product-facts" open><summary>商品资料与来源（未知项留空，不猜测）</summary><div class="form-grid two-cols">
                     <label class="field"><span>真实尺寸与单位</span><textarea id="product-dimensions" rows="2" placeholder="例如：长120 mm；仅填写有依据的数值"></textarea></label>
@@ -372,17 +372,22 @@
                     <label class="field"><span>性能、认证及依据</span><textarea id="product-certifications" rows="2" placeholder="仅填写有文件佐证且适用本商品的信息"></textarea></label>
                   </div><label class="field"><span>以上资料来源</span><input id="facts-source" placeholder="例如：供应商规格书2026-12-01 / 实测记录" /></label><p class="muted">填写资料不等于平台核实；发布前需核对尺寸、性能、认证与包装依据。</p></details>
                   <section id="reuse-materials" class="reuse-materials" hidden></section>
-                  <details class="material-analysis"><summary class="material-analysis-heading">素材分析与方案确认 · 可选</summary><div class="material-analysis-body"><p id="analysis-config-note"></p><details class="analysis-notes-panel"><summary>补充说明（选填）</summary><label class="field"><span>补充说明（选填） / 回答待确认问题</span><textarea id="analysis-notes" rows="3" placeholder="通常无需填写；仅在需要指定销售颜色、部件或补充图片看不到的信息时填写"></textarea></label></details><button type="button" id="analyze-materials" class="button button-small">分析上传素材并规划图片</button><div id="analysis-result"></div></div></details>
+                  <details class="material-analysis" open><summary class="material-analysis-heading">素材分析与方案确认 · 可选</summary><div class="material-analysis-body"><p id="analysis-config-note"></p><details class="analysis-notes-panel"><summary>补充说明（选填）</summary><label class="field"><span>补充说明（选填） / 回答待确认问题</span><textarea id="analysis-notes" rows="3" placeholder="通常无需填写；仅在需要指定销售颜色、部件或补充图片看不到的信息时填写"></textarea></label></details><button type="button" id="analyze-materials" class="button button-small">分析上传素材并规划图片</button><div id="analysis-result"></div></div></details>
                 </section>
 
+                <section class="panel form-section">
+                  <details class="product-facts" id="slot-blueprints-panel" open><summary>逐张图片规划 · 用途 / 内容 / 排版</summary><p class="muted">可直接使用默认规划，或逐张修改。启用素材分析时以已确认方案为准；文件名不作为商品事实依据。</p><div id="slot-blueprints"></div></details>
+                </section>
+              </div>
+              <div class="generation-column">
                 <section class="panel form-section output-pack-section" id="create-step-4">
                   <div class="section-number">04</div>
                   <div class="section-copy">
-                    <h3>确认图片规格并生成</h3>
-                    <p>最后选择交付类型、张数、图片尺寸和生成质量，核对预计积分后再确认生成。</p>
+                    <h3>生成设置</h3>
+                    <p>选择图片类型和规格，确认后开始生成。</p>
                   </div>
                   <div class="pack-grid" id="pack-grid"></div>
-                  <details class="product-facts" id="slot-blueprints-panel"><summary>逐张图片规划 · 用途 / 内容 / 排版</summary><p class="muted">可直接使用默认规划，或展开修改。启用素材分析时以已确认方案为准；文件名不作为商品事实依据。</p><div id="slot-blueprints"></div></details>
+
                   <div class="image-count-box">
                     <label class="field" for="image-count">
                       <span>生成张数 <b>*</b></span>
@@ -439,10 +444,8 @@
                     <label><input type="checkbox" checked /><span>按全新构图设计，不照搬竞品</span></label>
                   </div>
                 </section>
-              </div>
-
               <aside class="quote-card">
-                <div class="quote-head"><p class="eyebrow">ORDER SUMMARY</p><h3>本次预计</h3></div>
+                <div class="quote-head"><h3>本次预计</h3></div>
                 <div class="quote-line"><span>交付内容</span><strong id="quote-pack">—</strong></div>
                 <div class="quote-line"><span>预计出图</span><strong id="quote-count">—</strong></div>
                 <div class="quote-line"><span>尺寸要求</span><strong id="quote-size">系统默认</strong></div>
@@ -453,6 +456,7 @@
                 <button class="button button-primary full" id="submit-project" type="submit">确认规格并生成 <span>→</span></button>
                 <p class="secure-note">● 素材仅用于本次生成任务</p>
               </aside>
+              </div>
             </form>
           </section>
 
