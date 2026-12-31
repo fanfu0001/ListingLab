@@ -588,6 +588,8 @@ function renderPacks() {
 }
 
 function renderSizePresets() {
+  $("#generation-quality").value = state.quality;
+  $("#generation-mode").value = state.generationMode;
   const select = $("#size-preset");
   select.innerHTML = [
     ...state.data.sizePresets.map(
@@ -619,7 +621,7 @@ function applySizePreset(presetId, refreshQuote = true) {
 }
 
 function setCreateMode(mode) {
-  state.createMode = mode === "quick" ? "quick" : "standard";
+  state.createMode = "standard";
   $$("[data-create-mode]").forEach((button) => {
     const isActive = button.dataset.createMode === state.createMode;
     button.classList.toggle("is-active", isActive);
@@ -806,7 +808,7 @@ function bindProjectControls() {
   bindUploadPicker("#quick-reference-files", "#quick-upload-note", true);
 
   $("#project-form").addEventListener("submit", submitProject);
-  $("#quick-project-form").addEventListener("submit", submitQuickProject);
+  // Quick creation retired; standard creation is the only entry.
 }
 
 function slotBlueprintInput(){return state.blueprintPack===state.selectedPack&&state.slotBlueprints?.length===Number(state.imageCount)?state.slotBlueprints:undefined;}
@@ -847,20 +849,8 @@ async function updateQuote() {
     const plan = state.quote.dimensionPlan;
     $("#quote-size").textContent =
       `${plan.targetWidth}×${plan.targetHeight} px`;
-    $("#dimension-status-badge").textContent =
-      ["grsai", "openai"].includes(state.data.generationProvider)
-        ? "实际请求画布"
-        : plan.modeLabel;
-    $("#dimension-status-copy").textContent =
-      ["grsai", "openai"].includes(state.data.generationProvider)
-        ? state.quote.generationSettings.note
-        : plan.note;
     $("#quote-generation").textContent =
-      `${state.quote.generationSettings.note}；${state.quote.generationSettings.waitEstimate}。${state.quote.pricingNote}`;
-    $(".dimension-status").classList.toggle(
-      "is-adapted",
-      plan.requiresPostProcessing,
-    );
+      `生成质量：${qualityName(state.quote.generationSettings.quality)} · ${state.quote.generationSettings.mode === "economy" ? "节省模式" : "按交付尺寸生成"}。${state.quote.generationSettings.waitEstimate}。${state.quote.pricingNote}`;
     $("#quote-total").textContent = formatNumber(state.quote.total);
   } catch (error) {
     showToast(error.message);
@@ -893,12 +883,27 @@ async function updateQuickQuote() {
   }
 }
 
-function confirmGeneration(quotation, title) {
+function qualityName(value) {
+  return ({low:"基础", medium:"标准", high:"精细"})[value] || "";
+}
+
+function submittedFields(data = {}) {
+  const labels = {
+    productName:"产品名称", marketplace:"目标站点", category:"产品品类", audience:"目标人群",
+    sellingPoints:"核心卖点", dimensions:"产品尺寸", material:"材质", packageContents:"包装清单",
+    certifications:"性能与认证", factsSource:"资料来源"
+  };
+  return Object.entries(labels)
+    .filter(([key]) => data[key]?.trim() && !(key === "factsSource" && data[key] === "用户填写并确认"))
+    .map(([key,label]) => `<p class="submitted-field"><strong>${label}：</strong>${escapeHtml(data[key])}</p>`).join("");
+}
+
+function confirmGeneration(quotation, title, fields) {
   return new Promise((resolve) => {
     const dialog = document.createElement("dialog");
     dialog.className = "generation-confirmation";
     const settings = quotation.generationSettings;
-    dialog.innerHTML = `<h2>确认生成任务</h2><p>${escapeHtml(title)}</p><dl><dt>张数</dt><dd>${quotation.imageCount} 张，最多 ${settings.imageConcurrency||1} 张同时生成</dd><dt>交付尺寸</dt><dd>${quotation.dimensionPlan.finalSize} px</dd><dt>生成尺寸与质量</dt><dd>${settings.width} × ${settings.height} 像素 · ${{ low: "基础", medium: "标准", high: "精细" }[settings.quality] || settings.quality}</dd><dt>图片规划</dt><dd>${quotation.slots.map((slot,i)=>escapeHtml(`${i+1}. ${slot}`)).join("<br>")}</dd><dt>收费明细</dt><dd>${escapeHtml(quotation.pricingNote)}</dd><dt>本次预留积分</dt><dd>${formatNumber(quotation.total)} 积分</dd><dt>预计等待</dt><dd>${escapeHtml(settings.waitEstimate)}</dd></dl><p class="muted">提交后先从可用积分中预留本次费用，完成后按成功张数扣除，未交付部分自动释放。预留不是额外收费。</p><p class="muted">${title.startsWith("仅重做") ? "本次重做单独计费；原任务已成功交付的费用不退回，原图片继续保留。" : "实际生图也会产生服务商费用，网站积分与服务商余额分别记账。"}</p><div class="confirmation-actions"><button type="button" data-cancel-generation>返回修改</button><button type="button" data-confirm-generation>确认并开始生成</button></div>`;
+    dialog.innerHTML = `<h2>确认生成任务</h2>${fields ? submittedFields(fields) : `<p>${escapeHtml(title)}</p>`}<dl><dt>张数</dt><dd>${quotation.imageCount} 张，最多 ${settings.imageConcurrency||1} 张同时生成</dd><dt>交付尺寸</dt><dd>${quotation.dimensionPlan.finalSize} px</dd><dt>生成尺寸与质量</dt><dd>${settings.width} × ${settings.height} 像素 · ${{ low: "基础", medium: "标准", high: "精细" }[settings.quality] || settings.quality}</dd><dt>图片规划</dt><dd>${quotation.slots.map((slot,i)=>escapeHtml(`${i+1}. ${slot}`)).join("<br>")}</dd><dt>收费明细</dt><dd>${escapeHtml(quotation.pricingNote)}</dd><dt>本次预留积分</dt><dd>${formatNumber(quotation.total)} 积分</dd><dt>预计等待</dt><dd>${escapeHtml(settings.waitEstimate)}</dd></dl><p class="muted">提交后先从可用积分中预留本次费用，完成后按成功张数扣除，未交付部分自动释放。预留不是额外收费。</p><p class="muted">${title.startsWith("仅重做") ? "本次重做单独计费；原任务已成功交付的费用不退回，原图片继续保留。" : "实际生图也会产生服务商费用，网站积分与服务商余额分别记账。"}</p><div class="confirmation-actions"><button type="button" data-cancel-generation>返回修改</button><button type="button" data-confirm-generation>确认并开始生成</button></div>`;
     let accepted = false;
     dialog
       .querySelector("[data-cancel-generation]")
@@ -975,6 +980,12 @@ async function submitQuickProject(event) {
 }
 async function submitProject(event) {
   event.preventDefault();
+  if (!$("#selling-points").value.trim()) {
+    $("#selling-points").setCustomValidity("请详细填写核心卖点");
+    $("#selling-points").reportValidity();
+    $("#selling-points").addEventListener("input", () => $("#selling-points").setCustomValidity(""), { once: true });
+    return;
+  }
   const button = $("#submit-project");
   const original = button.innerHTML;
   button.disabled = true;
@@ -991,13 +1002,13 @@ async function submitProject(event) {
       sellingPoints: $("#selling-points").value,
       packId: state.selectedPack,
       slotBlueprints:slotBlueprintInput(),
-      imageCount: state.imageCount,
-      sizePresetId: state.sizePresetId,
-      targetWidth: state.targetWidth,
-      targetHeight: state.targetHeight,
-      quality: state.quality,
+      imageCount: Number($("#image-count").value),
+      sizePresetId: $("#size-preset").value,
+      targetWidth: Number($("#target-width").value),
+      targetHeight: Number($("#target-height").value),
+      quality: $("#generation-quality").value,
         testModel: state.data?.modelComparison?.enabled ? state.testModel : null,
-      generationMode: state.generationMode,
+      generationMode: $("#generation-mode").value,
     };
     const planned =
       state.analysis && state.analysis.signature === materialSignature() && $("#analysis-mode")?.checked === true;
@@ -1015,7 +1026,7 @@ async function submitProject(event) {
     });
     if (planned)
       quotation.slots = payload.analysisEdits.map((item) => item.title);
-    if (!(await confirmGeneration(quotation, payload.productName))) return;
+    if (!(await confirmGeneration(quotation, payload.productName, payload))) return;
     button.textContent = "正在安全上传素材…";
     payload.referenceUploadIds = planned
       ? state.analysis.uploadIds
@@ -1204,7 +1215,13 @@ function renderJobDetail(job) {
     </div>
     ${!job.settled?`<div class="progress-bar"><i style="width:${job.progress}%"></i></div>`:''}
     ${job.settled&&job.errorMessage?`<div class="task-feedback"><strong>未完成原因</strong><p>${escapeHtml(readableGenerationError(job.errorMessage))}</p><small>未交付部分已解除冻结，积分退回可用余额。</small></div>`:''}
-    <details class="task-parameters"><summary>生成参数</summary><p>提示词版本：${escapeHtml(job.generationSettings?.promptVersion||'commerce-v1')}</p><p>交付尺寸：${escapeHtml(dimensionLabel)}</p><p>${escapeHtml(job.generationSettings?.note||dimensions?.note||'')}</p><p>任务编号：${escapeHtml(job.id)}</p>${!job.settled?`<p>${escapeHtml(job.generationSettings?.waitEstimate||'')}</p>`:''}</details>
+    <details class="task-parameters"><summary>生成参数</summary>
+      ${submittedFields(job.projectSettings)}
+      <p>生成张数：${job.imageCount} 张</p>
+      <p>交付尺寸：${escapeHtml(dimensionLabel)}</p>
+      <p>生成质量：${qualityName(job.projectSettings?.quality || job.generationSettings?.quality) || "未记录"}</p>
+      <p>画布策略：${({native:"按交付尺寸选择生成画布",economy:"节省模式"})[job.projectSettings?.generationMode || job.generationSettings?.mode] || "未记录"}</p>
+    </details>
     ${job.results?.some((result) => result.sizeMatched === false) ? `<p class="generation-size-warning">服务商返回像素与请求画布不同，系统已适配交付尺寸。请展开生成记录核对实际像素，并检查构图和清晰度。</p>` : ""}
     ${job.latestRedoError?`<div class="task-feedback"><strong>本次重新生成失败，旧图保留</strong><p>${escapeHtml(readableGenerationError(job.latestRedoError))}</p><small>本轮未交付的积分已解除冻结，明细见生成记录。</small></div>`:""}
     ${renderGenerationAttempts(job)}

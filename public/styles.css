@@ -792,3 +792,61 @@ small { font-size: 14px; }
 #job-detail .result-card{min-width:0}#job-detail .result-card img{height:var(--result-thumb-size,200px);max-height:340px;aspect-ratio:auto;object-fit:contain;background:white}
 .result-display-tools{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 18px;color:var(--muted);font-size:13px}.result-display-tools label{display:flex;align-items:center;gap:10px}.result-display-tools input[type=range]{width:130px;min-height:0;accent-color:var(--orange);padding:0}.result-display-tools label span{font-size:12px}
 #job-detail .image-version-actions{flex-wrap:wrap;gap:6px;padding:8px}#job-detail .image-version-actions button{padding:6px 8px;font-size:12px}
+
+/* Sequential product creation */
+#project-form.create-layout { display: block; max-width: 1000px; margin-inline: auto; }
+#project-form .form-main { display: grid; gap: 18px; }
+#project-form .form-section { padding: clamp(16px, 2vw, 24px); scroll-margin-top: 18px; }
+#project-form :is(.section-copy, .quote-head) h3 {
+  font-size: clamp(20px, 1.8vw, 23px);
+  line-height: 1.4;
+}
+#project-form :is(.field > span, summary, .upload-zone strong, .pack-card strong) {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #202c40;
+}
+#project-form .field :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  font-size: 16px;
+  line-height: 1.6;
+  color: #162238;
+}
+#project-form .field ::placeholder { color: #58677c; opacity: 1; }
+#project-form :is(.section-copy > p:last-child, .field small, .upload-zone small, .dimension-help, .muted, .quote-policy) {
+  font-size: 15px;
+  line-height: 1.6;
+  color: #49596f;
+}
+#project-form .quote-card { position: static; margin-top: 18px; width: 100%; box-sizing: border-box; }
+#project-form .size-config-card { margin-top: 18px; }
+
+.submitted-field { white-space: pre-wrap; overflow-wrap: anywhere; }
+.generation-confirmation { max-height: 85vh; overflow-y: auto; }
+
+/* Keep the creation header and steps on one centered column. */
+.main-area:has(#view-create.is-active) > .topbar {
+  max-width: calc(1000px + 2 * clamp(28px, 4.2vw, 68px));
+  margin-inline: auto;
+  flex-wrap: wrap;
+}
+#project-form .section-number {
+  position: static;
+  float: left;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: #fff0e6;
+  color: #bd400b;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+#project-form .section-copy { padding: 0 0 0 40px; margin-bottom: 16px; }
+#project-form .section-copy h3 { margin: 0; }
+#project-form .draft-toolbar { background: #f7f8fa; border-color: var(--line); padding: 10px 14px; }
+#project-form .size-config-card { display: grid; gap: 18px; }
+#project-form .size-config-card > * { margin-block: 0; min-width: 0; }
+#model-comparison-panel .muted { margin: 7px 0 0; }
+#project-form #product-upload-zone { background-color: #fffbf8; }

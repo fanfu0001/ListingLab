@@ -427,7 +427,9 @@ export async function createProject(db, user, input, options = {}) {
     throw clientError("GrsAI 密钥尚未配置");
   if (provider === "openai" && !process.env.OPENAI_API_KEY)
     throw clientError("OpenAI API密钥尚未配置，请由负责人配置独立测试项目");
-  const quickMode = Boolean(input.quickMode);
+  if (input.quickMode) throw clientError("一键铺货生图已停用，请使用标准创建");
+  if (!String(input.sellingPoints || "").trim()) throw clientError("请详细填写核心卖点");
+  const quickMode = false;
   let analysis;
   if (
     input.analysisId &&
