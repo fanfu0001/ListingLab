@@ -291,6 +291,10 @@ test("中间图失败仍保留后续成功图，下载索引和ZIP正确，找�
   const combined=await getJob(db,user,a.job.id);
   assert.equal(combined.results.length,3);
   assert.equal(combined.imageVersions[2].length,2);
+  assert.equal(combined.imageVersions[2][0].original,true);
+  assert.equal(combined.imageVersions[2][1].editPrompt,"背景改成浅灰色");
+  assert.equal(combined.imageVersions[2][1].baseVersion,a.job.id);
+  assert.equal(combined.imageVersions[0][0].editPrompt,undefined);
   assert.equal(combined.results.find(r=>r.slotIndex===2).sourceJobId,child.id);
   assert.equal(combined.deliveryResults.find(r=>r.slotIndex===2).sourceJobId,a.job.id);
   await db.query("UPDATE jobs SET delivery_versions=$1::jsonb WHERE id=$2",[JSON.stringify({2:child.id}),a.job.id]);

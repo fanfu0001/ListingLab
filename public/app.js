@@ -892,6 +892,9 @@ function confirmGeneration(quotation, title, fields, revision) {
           <small>填写后会参考当前图片修改，留空则按原方案重新生成。旧图保留在历史版本中。</small>
         </label>`);
     }
+    if (revision?.editPrompt) {
+      dialog.querySelector(".revision-field textarea").value = revision.editPrompt;
+    }
     let accepted = false;
     dialog
       .querySelector("[data-cancel-generation]")
@@ -1896,19 +1899,66 @@ function bindTaskActions(job) {
   $$('[data-version-slot]').forEach(button=>button.onclick=()=>{
     const slot=Number(button.dataset.versionSlot), versions=job.imageVersions[slot]||[];
     const dialog=document.createElement('dialog');dialog.className='generation-confirmation version-dialog';
-    dialog.innerHTML=`<h2>图片历史版本</h2><p>选择交付版本后，整套 ZIP 使用该图。旧版本可继续查看和下载。</p><div class="version-grid">${versions.map((v,i)=>`<article><a href="${v.url}" target="_blank" rel="noopener"><img src="${v.url}" alt="版本 ${i+1}"></a><p>版本 ${i+1}</p><a href="${v.url}" download>下载</a> <button type="button" data-version-source="${v.sourceJobId}">${job.deliveryVersions[slot]===v.sourceJobId||(!job.deliveryVersions[slot]&&i===0)?'当前交付图':'设为交付图'}</button></article>`).join('')}</div><button type="button" data-close-versions>关闭</button>`;
-    document.body.append(dialog);dialog.showModal();dialog.querySelector('[data-close-versions]').onclick=()=>dialog.remove();
+    const plan = job.confirmedPlan?.slots?.[slot] || job.projectSettings?.slotBlueprints?.[slot];
+    const original = submittedFields(job.projectSettings) +
+      [["图片用途",plan?.title || job.quote?.slots?.[slot]],["展示内容",plan?.content],["排版方向",plan?.direction || plan?.layout]]
+        .filter(([,value])=>value).map(([label,value])=>`<p class="submitted-field"><strong>${label}：</strong>${escapeHtml(value)}</p>`).join("");
+    dialog.innerHTML=`<h2>图片历史版本</h2>
+      <p>查看每次修改，或选择一个版本继续编辑。整套下载使用当前交付图。</p>
+      <details class="version-brief"><summary>原始产品资料与图片规划</summary>${original || "暂无记录"}</details>
+      <div class="version-grid">${versions.map((v,i)=>{
+        const current = (job.deliveryVersions[slot] || versions[0].sourceJobId) === v.sourceJobId;
+        const base = versions.findIndex(item=>item.sourceJobId===v.baseVersion);
+        return `<article>
+          <a href="${escapeHtml(v.url)}" target="_blank" rel="noopener"><img src="${escapeHtml(v.url)}" alt="版本 ${i+1}"></a>
+          <div><strong>V${i+1} · ${v.original ? "原始生成" : "重新生成"}</strong>
+          ${base>=0 ? `<small>基于 V${base+1}</small>` : ""}
+          <p class="submitted-field">${escapeHtml(v.editPrompt || (v.original ? "使用原始产品资料与图片规划" : "未记录修改要求"))}</p>
+          <div class="version-tools">
+            ${v.editPrompt ? `<button type="button" data-copy-edit="${i}">复制提示词</button>` : ""}
+            <button type="button" data-edit-version="${i}" ${job.settled?'':'disabled'}>${v.editPrompt?'复用提示词':'继续修改'}</button>
+            <button type="button" data-version-source="${escapeHtml(v.sourceJobId)}" ${current?'disabled':''}>${current?'当前交付图':'设为交付图'}</button>
+            <a href="${escapeHtml(v.url)}" download>下载</a>
+          </div></div></article>`;
+      }).join("")}</div><button type="button" class="button" data-close-versions>关闭</button>`;
+    document.body.append(dialog);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    dialog.showModal();
+    dialog.querySelector('[data-close-versions]').onclick=()=>dialog.close();
+    dialog.querySelectorAll('[data-copy-edit]').forEach(b=>b.onclick=async()=>{
+      try {
+        await navigator.clipboard.writeText(versions[b.dataset.copyEdit].editPrompt);
+        b.textContent='已复制';
+      } catch { b.textContent='请手动复制上方文字'; }
+    });
+    dialog.querySelectorAll('[data-edit-version]').forEach(b=>b.onclick=()=>{
+      const version=versions[b.dataset.editVersion];
+      dialog.close();
+      regenerate(b,slot,version,Number(b.dataset.editVersion)+1);
+    });
     dialog.querySelectorAll('[data-version-source]').forEach(b=>b.onclick=async()=>{try{await selectDelivery(slot,b.dataset.versionSource);dialog.remove();}catch(e){showToast(e.message);}});
   });
-  $$('[data-regenerate-slot]').forEach(button=>button.onclick=async()=>{
+  $$('[data-regenerate-slot]').forEach(button=>button.onclick=()=>
+    regenerate(button, Number(button.dataset.regenerateSlot)));
+  async function regenerate(button,slot,version,number) {
     button.disabled=true;
-    try{if(await retryPendingTask())return;const payload={slotIndex:Number(button.dataset.regenerateSlot)};
+    try {
+      if (sessionStorage.getItem(pendingKey())) {
+        if(version) throw new Error("请先通过重新生成找回上次提交的任务");
+        if(await retryPendingTask())return;
+      }
+      const payload={slotIndex:slot};
       const estimate=await api(`/api/jobs/${job.id}/redo-quote`,{method:'POST',body:JSON.stringify(payload)});
-      payload.baseVersion = job.results.find(r => r.slotIndex === payload.slotIndex)?.sourceJobId;
-      if(!await confirmGeneration(estimate,estimate.slots[0],null,payload))return;
-      await createOnce(`/api/jobs/${job.id}/redo`,payload);state.data=await api('/api/bootstrap');await openJob(job.id,false);showToast('正在原任务生成新版本，旧图保留');
+      payload.baseVersion = version?.sourceJobId || job.results.find(r=>r.slotIndex===slot)?.sourceJobId;
+      payload.editPrompt = version?.editPrompt || "";
+      const title = estimate.slots[0] + (number ? ` · 参考版本 V${number}` : "");
+      if(!await confirmGeneration(estimate,title,null,payload))return;
+      await createOnce(`/api/jobs/${job.id}/redo`,payload);
+      state.data=await api('/api/bootstrap');
+      await openJob(job.id,false);
+      showToast('正在原任务生成新版本，旧图保留');
     }catch(e){showToast(e.message);}finally{button.disabled=false;}
-  });
+  }
 
   $("#reuse-project").addEventListener("click", async () => {
     const button = $("#reuse-project");

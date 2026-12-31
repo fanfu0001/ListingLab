@@ -946,3 +946,14 @@ small { font-size: 14px; }
 #reuse-materials .original-gallery-grid button { border:0; border-radius:6px; padding:4px 8px; background:#f3f5f8; font-size:13px; color:var(--ink); cursor:pointer }
 #reuse-materials .original-gallery-grid button:hover { background:#fff1e9; color:#a63a08 }
 @media(min-width:1450px) { #project-form .settings-grid { grid-template-columns:repeat(5,minmax(0,1fr)) } }
+.version-brief { background:#f7f8fa; padding:14px 16px; border-radius:12px }
+.version-brief summary { cursor:pointer; font-weight:700 }
+.version-dialog .version-grid { grid-template-columns:1fr; max-height:none; overflow:visible; gap:12px }
+.version-grid article { display:grid; grid-template-columns:130px minmax(0,1fr); gap:18px; align-items:center }
+.version-grid article img { height:130px; border-radius:8px }
+.version-grid small { color:var(--muted); margin-left:12px }
+.version-grid .submitted-field { font-size:15px; margin:10px 0 }
+.version-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:14px }
+.version-tools [data-edit-version] { background:#192137; color:white }
+.version-tools button:disabled { opacity:.65; cursor:default }
+@media(max-width:600px) { .version-grid article { grid-template-columns:1fr } }

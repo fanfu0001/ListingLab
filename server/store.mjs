@@ -737,7 +737,7 @@ export async function getJob(db, user, id) {
   if(!job.parentJobId){
     const children=(await db.query("SELECT * FROM jobs WHERE parent_job_id=$1 AND user_id=$2 AND image_count=1 ORDER BY created_at",[id,user.id])).rows.map(mapJob);
     job.imageVersions={};job.deliveryResults=[];
-    const all=[...job.results.map((r,i)=>({...r,sourceJobId:id,sourceSlotIndex:r.slotIndex??i})),...children.filter(child=>!child.deletedAt).flatMap(child=>child.results.map(r=>({...r,slotIndex:child.projectSettings.redoSlotIndex??0,sourceSlotIndex:r.slotIndex??0,sourceJobId:child.id})))];
+    const all=[...job.results.map((r,i)=>({...r,sourceJobId:id,original:true,sourceSlotIndex:r.slotIndex??i})),...children.filter(child=>!child.deletedAt).flatMap(child=>child.results.map(r=>({...r,slotIndex:child.projectSettings.redoSlotIndex??0,sourceSlotIndex:r.slotIndex??0,sourceJobId:child.id,editPrompt:child.projectSettings.revision?.prompt || "",baseVersion:child.projectSettings.revision?.jobId})))];
     for(const r of all){const key=r.slotIndex; (job.imageVersions[key]||=[]).push(r);}
     job.results=Object.entries(job.imageVersions).map(([key,versions])=>{
       const selected=versions.find(v=>job.deliveryVersions[key]===v.sourceJobId)||versions[0];
