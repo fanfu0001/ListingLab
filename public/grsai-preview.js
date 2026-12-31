@@ -16,7 +16,7 @@ async function api(url, options = {}) {
   const text = await response.text();
   let data;
   try { data = JSON.parse(text); }
-  catch { throw new Error(`服务器返回了非预期响应（HTTP ${response.status}）。请检查服务日志和 GrsAI 任务记录。`); }
+  catch { throw new Error(`服务器返回了非预期响应（HTTP ${response.status}）。请稍后重试。`); }
   if (!response.ok) throw new Error(data.message || data.error?.message || data.error || "请求失败");
   return data;
 }
@@ -25,7 +25,7 @@ try {
   if (!session.authenticated || session.user.role !== "admin") throw new Error("请先在工作台使用管理员账号登录，再打开此页");
   csrfToken = session.csrfToken;
   const config = await api("/api/admin/grsai-test");
-  status.textContent = config.configured ? `已配置，测试模型：${config.model}` : "尚未配置 GRSAI_API_KEY，请在本地 .env 填写并重启服务";
+  status.textContent = config.configured ? "可以开始生成" : "图片生成暂不可用";
   button.disabled = !config.configured;
 } catch (error) { status.textContent = error.message; }
 document.querySelector("#test-form").addEventListener("submit", async (event) => {
@@ -49,7 +49,7 @@ document.querySelector("#test-form").addEventListener("submit", async (event) =>
     document.querySelector("#usage").textContent = JSON.stringify({ taskId: data.taskId, usage: data.usage }, null, 2);
     document.querySelector("#result").hidden = false;
     document.querySelector("#empty-result").hidden = true;
-    status.textContent = "已生成并私有保存。实际费用请核对 GrsAI 后台。";
+    status.textContent = "已生成并私有保存。";
   } catch (error) { status.textContent = error.message; }
   finally { button.disabled = false; button.textContent = "生成 1 张图片 ↗"; }
 });

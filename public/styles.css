@@ -945,3 +945,4 @@ small { font-size: 14px; }
 #project-form #product-upload-zone { min-width:0; flex-basis:min(260px,100%) }
 #reuse-materials .original-gallery-grid button { border:0; border-radius:6px; padding:4px 8px; background:#f3f5f8; font-size:13px; color:var(--ink); cursor:pointer }
 #reuse-materials .original-gallery-grid button:hover { background:#fff1e9; color:#a63a08 }
+@media(min-width:1450px) { #project-form .settings-grid { grid-template-columns:repeat(5,minmax(0,1fr)) } }

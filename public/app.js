@@ -7,7 +7,6 @@ const state = {
   targetHeight: 2000,
   quality: "low",
   generationMode: "native",
-  testModel: '',
   analysis: null,
   reuseReferences: [],
   jobReadVersion: 0,
@@ -205,6 +204,9 @@ async function api(path, options = {}) {
     const error = new Error(
       payload.message || payload.error?.message || payload.error || "请求失败",
     );
+    if (/grsai|openai|gpt-image|模型|API密钥|内测|测试验证码/i.test(error.message)) {
+      error.message = "当前服务暂不可用，请稍后重试或联系管理员。";
+    }
     error.status = response.status;
     throw error;
   }
@@ -311,10 +313,10 @@ function bindAuthControls() {
         });
         const hint = $("#dev-code-hint");
         hint.textContent = result.devCode
-          ? `本地测试验证码：${result.devCode}（5分钟内有效）`
+          ? `本次验证码：${result.devCode}（5分钟内有效，无需接收短信）`
           : result.message;
         hint.hidden = false;
-        showToast(result.message);
+        showToast(result.devCode ? "验证码已生成" : result.message);
       } catch (error) {
         showToast(error.message);
       } finally {
@@ -459,20 +461,6 @@ function getPack(id = state.selectedPack) {
   return state.data.packs.find((pack) => pack.id === id);
 }
 
-function modelStatus(model) {
-  if (
-    model.id === "gpt-image-2" &&
-    ["grsai", "openai"].includes(state.data?.generationProvider) &&
-    state.data.generationConfigured
-  )
-    return { label: state.data.generationProvider === 'openai' ? 'OpenAI 已接入' : 'GrsAI 已接入', className: "online" };
-  if (model.status === "online")
-    return { label: "接口在线", className: "online" };
-  if (model.status === "demo")
-    return { label: "演示可用", className: "online" };
-  return { label: "待配置 API", className: "setup" };
-}
-
 function switchView(viewName, updateHash = true) {
   state.jobReadVersion++;
   if(viewName !== "tasks")clearInterval(state.pollTimer);
@@ -537,7 +525,7 @@ function renderStats() {
     [
       "已交付图片",
       state.data.stats.completedImages,
-      ["grsai", "openai"].includes(state.data.generationProvider) ? "已完成任务" : "演示结果",
+      ["grsai", "openai"].includes(state.data.generationProvider) ? "已完成任务" : "预览结果",
     ],
     ["生成成功率", state.data.stats.successRate, "按已结束任务计算"],
     ["预计节省时间", `${state.data.stats.savedHours}h`, "按人工设计估算"],
@@ -807,7 +795,7 @@ function slotBlueprintInput(){return state.blueprintPack===state.selectedPack&&s
 function renderSlotBlueprints(quotation){
  const plans=quotation.generationSettings?.slotBlueprints;
  const host=$('#slot-blueprints');if(!host)return;
- if(!plans){host.textContent='当前提示词版本沿用原图位规划。';return;}
+ if(!plans){host.textContent='沿用原有图片规划。';return;}
  if(host.dataset.key===state.selectedPack+':'+plans.length&&slotBlueprintInput())return;
  state.slotBlueprints=plans;state.blueprintPack=state.selectedPack;host.dataset.key=state.selectedPack+':'+plans.length;
  host.innerHTML=plans.map((p,i)=>`<details class="analysis-slot"><summary>${i+1}. <span data-blueprint-name="${i}">${escapeHtml(p.title)}</span></summary><div class="form-grid two-cols"><label class="field"><span>图片用途 / 下载图名</span><input data-blueprint="${i}" data-key="title" maxlength="60" value="${escapeHtml(p.title)}"></label><label class="field"><span>展示内容</span><textarea data-blueprint="${i}" data-key="content" rows="2" maxlength="800">${escapeHtml(p.content)}</textarea></label><label class="field"><span>排版方向</span><textarea data-blueprint="${i}" data-key="layout" rows="2" maxlength="800">${escapeHtml(p.layout)}</textarea></label></div></details>`).join('');
@@ -829,7 +817,6 @@ async function updateQuote() {
         targetWidth: state.targetWidth,
         targetHeight: state.targetHeight,
         quality: state.quality,
-        testModel: state.data?.modelComparison?.enabled ? state.testModel : null,
         generationMode: state.generationMode,
       }),
     });
@@ -862,14 +849,13 @@ async function updateQuickQuote() {
         targetWidth: Number($("#quick-size").value),
         targetHeight: Number($("#quick-size").value),
         quality: $("#quick-quality").value,
-      testModel: state.data?.modelComparison?.enabled ? state.testModel : null,
       }),
     });
     if (version !== quickQuoteVersion) return;
     state.quickQuote = quotation;
     $("#quick-cost").textContent = formatNumber(state.quickQuote.total);
     $("#quick-generation-summary").textContent =
-      `${state.quickQuote.generationSettings.note}；${state.quickQuote.generationSettings.waitEstimate}。${state.quickQuote.pricingNote}`;
+      `${state.quickQuote.generationSettings.waitEstimate}。${state.quickQuote.pricingNote}`;
   } catch (error) {
     $("#quick-cost").textContent = "—";
     showToast(error.message);
@@ -896,7 +882,7 @@ function confirmGeneration(quotation, title, fields, revision) {
     const dialog = document.createElement("dialog");
     dialog.className = "generation-confirmation";
     const settings = quotation.generationSettings;
-    dialog.innerHTML = `<h2>确认生成任务</h2>${fields ? submittedFields(fields) : `<p>${escapeHtml(title)}</p>`}<dl><dt>张数</dt><dd>${quotation.imageCount} 张，最多 ${settings.imageConcurrency||1} 张同时生成</dd><dt>交付尺寸</dt><dd>${quotation.dimensionPlan.finalSize} px</dd><dt>生成尺寸与质量</dt><dd>${settings.width} × ${settings.height} 像素 · ${{ low: "基础", medium: "标准", high: "精细" }[settings.quality] || settings.quality}</dd><dt>图片规划</dt><dd>${quotation.slots.map((slot,i)=>escapeHtml(`${i+1}. ${slot}`)).join("<br>")}</dd><dt>收费明细</dt><dd>${escapeHtml(quotation.pricingNote)}</dd><dt>本次预留积分</dt><dd>${formatNumber(quotation.total)} 积分</dd><dt>预计等待</dt><dd>${escapeHtml(settings.waitEstimate)}</dd></dl><p class="muted">提交后先从可用积分中预留本次费用，完成后按成功张数扣除，未交付部分自动释放。预留不是额外收费。</p><p class="muted">${title.startsWith("仅重做") ? "本次重做单独计费；原任务已成功交付的费用不退回，原图片继续保留。" : "实际生图也会产生服务商费用，网站积分与服务商余额分别记账。"}</p><div class="confirmation-actions"><button type="button" data-cancel-generation>返回修改</button><button type="button" data-confirm-generation>确认并开始生成</button></div>`;
+    dialog.innerHTML = `<h2>确认生成任务</h2>${fields ? submittedFields(fields) : `<p>${escapeHtml(title)}</p>`}<dl><dt>张数</dt><dd>${quotation.imageCount} 张，最多 ${settings.imageConcurrency||1} 张同时生成</dd><dt>交付尺寸</dt><dd>${quotation.dimensionPlan.finalSize} px</dd><dt>生成尺寸与质量</dt><dd>${settings.width} × ${settings.height} 像素 · ${{ low: "基础", medium: "标准", high: "精细" }[settings.quality] || settings.quality}</dd><dt>图片规划</dt><dd>${quotation.slots.map((slot,i)=>escapeHtml(`${i+1}. ${slot}`)).join("<br>")}</dd><dt>收费明细</dt><dd>${escapeHtml(quotation.pricingNote)}</dd><dt>本次预留积分</dt><dd>${formatNumber(quotation.total)} 积分</dd><dt>预计等待</dt><dd>${escapeHtml(settings.waitEstimate)}</dd></dl><p class="muted">提交后先从可用积分中预留本次费用，完成后按成功张数扣除，未交付部分自动释放。预留不是额外收费。</p><p class="muted">${title.startsWith("仅重做") ? "本次重做单独计费；原任务已成功交付的费用不退回，原图片继续保留。" : "请核对图片规格与积分，确认后开始生成。"}</p><div class="confirmation-actions"><button type="button" data-cancel-generation>返回修改</button><button type="button" data-confirm-generation>确认并开始生成</button></div>`;
     if (revision) {
       dialog.querySelector("h2").textContent = "重新生成单张图片";
       dialog.querySelector("dl").insertAdjacentHTML("beforebegin", `
@@ -946,7 +932,6 @@ async function submitQuickProject(event) {
       targetWidth: Number($("#quick-size").value),
       targetHeight: Number($("#quick-size").value),
       quality: $("#quick-quality").value,
-      testModel: state.data?.modelComparison?.enabled ? state.testModel : null,
     };
     const quotation = await api("/api/quote", {
       method: "POST",
@@ -970,8 +955,8 @@ async function submitQuickProject(event) {
     await finishCreatedTask(
       created,
       ["grsai", "openai"].includes(created.job.generationProvider)
-        ? "真实生图任务已排队，将按并发配置生成七张图片并消耗后台供应商余额。"
-        : "演示任务已创建。",
+        ? "生成任务已排队。"
+        : "预览任务已创建。",
     );
   } catch (error) {
     showToast(error.message);
@@ -1010,7 +995,6 @@ async function submitProject(event) {
       targetWidth: Number($("#target-width").value),
       targetHeight: Number($("#target-height").value),
       quality: $("#generation-quality").value,
-        testModel: state.data?.modelComparison?.enabled ? state.testModel : null,
       generationMode: $("#generation-mode").value,
     };
     const planned =
@@ -1042,8 +1026,8 @@ async function submitProject(event) {
     await finishCreatedTask(
       created,
       ["grsai", "openai"].includes(created.job.generationProvider)
-        ? "真实生图任务已排队，将消耗后台供应商余额。"
-        : "演示任务已创建。",
+        ? "生成任务已排队，可在任务中心查看进度。"
+        : "预览任务已创建。",
     );
   } catch (error) {
     showToast(error.message);
@@ -1170,23 +1154,24 @@ async function openJob(jobId, updateHistory = true) {
 const comparisonSelection = new Map();
 function readableGenerationError(error){
   const text=String(error||'');
-  if(/generate failed/i.test(text))return '生图服务商返回生成失败，未提供具体原因。';
+  if(/generate failed/i.test(text))return '图片生成失败，请稍后重试。';
   if(/timeout|timed out|超时/i.test(text))return '等待生图服务响应超时。';
   if(/429|rate.limit/i.test(text))return '生图服务请求过多或额度受限。';
   if(/content|moderation|safety/i.test(text))return '生图服务未通过内容检查。';
+  if (/grsai|openai|gpt-image|模型|API密钥/i.test(text)) return '图片生成暂未完成，请稍后重试或联系管理员。';
   return text||'未收到可交付图片，具体原因待核查。';
 }
 function renderGenerationAttempts(job){
   const attempts=job.generationAttempts||[];
   if(!attempts.length && !job.settled)return '';
   const records=attempts.length?attempts:[{requested:job.imageCount,delivered:job.results.length,reserved:job.reservedCredits||job.quote.total,charged:job.chargedCredits||0,released:Math.max(0,(job.reservedCredits||job.quote.total)-(job.chargedCredits||0)),error:job.errorMessage}];
-  return `<details class="task-attempts"><summary>生成记录与积分 · ${records.length} 次</summary>${records.map((a,i)=>`<div class="panel"><strong>第 ${i+1} 次${i?'补图':'生成'}</strong><p>${a.completedAt?escapeHtml(new Date(a.completedAt).toLocaleString()):''} · ${escapeHtml(a.model||'旧记录未记录模型')} · 请求 ${a.requested} 张，成功 ${a.delivered} 张</p><p>预留 ${a.reserved} 积分 · 实际扣除 ${a.charged} 积分 · 已退回可用积分 ${a.released} 积分（解除冻结）</p>${a.error?`<p>失败原因：${escapeHtml(readableGenerationError(a.error))}</p>`:''}</div>`).join('')}</details>`;
+  return `<details class="task-attempts"><summary>生成记录与积分 · ${records.length} 次</summary>${records.map((a,i)=>`<div class="panel"><strong>第 ${i+1} 次${i?'补图':'生成'}</strong><p>${a.completedAt?escapeHtml(new Date(a.completedAt).toLocaleString()):''} · 请求 ${a.requested} 张，成功 ${a.delivered} 张</p><p>预留 ${a.reserved} 积分 · 实际扣除 ${a.charged} 积分 · 已退回可用积分 ${a.released} 积分（解除冻结）</p>${a.error?`<p>失败原因：${escapeHtml(readableGenerationError(a.error))}</p>`:''}</div>`).join('')}</details>`;
 }
 function renderJobDetail(job) {
   const pack = getPack(job.packId);
   const dimensions = job.dimensionPlan || job.quote?.dimensionPlan;
   const dimensionLabel = dimensions
-    ? `${dimensions.targetWidth}×${dimensions.targetHeight} px · ${["grsai", "openai"].includes(job.generationProvider) ? (job.generationSettings ? job.generationSettings.size : "旧版1024画布适配") : dimensions.modeLabel}`
+    ? `${dimensions.targetWidth}×${dimensions.targetHeight} px`
     : "系统默认";
   const downloadSize = dimensions
     ? `-${dimensions.targetWidth}x${dimensions.targetHeight}`
@@ -1207,7 +1192,7 @@ function renderJobDetail(job) {
       )
       .join("")}</div>`
     : `
-    <div class="empty-state" style="min-height:320px"><span>✦</span><h3>${escapeHtml(job.statusLabel || statusCopy[job.status])}</h3><p>${["grsai", "openai"].includes(job.generationProvider) ? "图片按并发配置生成，每张可能需要数分钟，完成后自动显示。" : "演示任务约 8 秒完成。"}</p></div>`;
+    <div class="empty-state" style="min-height:320px"><span>✦</span><h3>${escapeHtml(job.statusLabel || statusCopy[job.status])}</h3><p>${["grsai", "openai"].includes(job.generationProvider) ? "图片按并发配置生成，每张可能需要数分钟，完成后自动显示。" : "正在生成预览。"}</p></div>`;
 
   $("#job-detail").innerHTML = `
     <div class="panel-heading task-detail-heading"><div><h3>${escapeHtml(job.productName)}</h3><p class="muted">${escapeHtml(pack?.name||job.packId)} · ${job.imageCount} 张</p></div><span class="task-state-label">${job.settled?(job.results.length===job.imageCount?'已完成':job.results.length?'部分完成':'生成失败'):escapeHtml(job.statusLabel||statusCopy[job.status])}</span></div>
@@ -1225,10 +1210,10 @@ function renderJobDetail(job) {
       <p>生成质量：${qualityName(job.projectSettings?.quality || job.generationSettings?.quality) || "未记录"}</p>
       <p>画布策略：${({native:"按交付尺寸选择生成画布",economy:"节省模式"})[job.projectSettings?.generationMode || job.generationSettings?.mode] || "未记录"}</p>
     </details>
-    ${job.results?.some((result) => result.sizeMatched === false) ? `<p class="generation-size-warning">服务商返回像素与请求画布不同，系统已适配交付尺寸。请展开生成记录核对实际像素，并检查构图和清晰度。</p>` : ""}
+    ${job.results?.some((result) => result.sizeMatched === false) ? `<p class="generation-size-warning">图片已适配交付尺寸。请展开生成记录核对实际像素，并检查构图和清晰度。</p>` : ""}
     ${job.latestRedoError?`<div class="task-feedback"><strong>本次重新生成失败，旧图保留</strong><p>${escapeHtml(readableGenerationError(job.latestRedoError))}</p><small>本轮未交付的积分已解除冻结，明细见生成记录。</small></div>`:""}
     ${renderGenerationAttempts(job)}
-    <div class="task-actions task-primary-actions">${job.settled&&job.results.length<job.imageCount&&["grsai","openai"].includes(job.generationProvider)?`${state.data.modelComparison?.enabled?`<label class="retry-model-label">补图模型 <select id="retry-image-model"><option value="gpt-image-2-vip" ${job.generationSettings?.model==='gpt-image-2-vip'?'selected':''}>GPT Image 2 VIP</option><option value="gpt-image-2.6-flare" ${job.generationSettings?.model==='gpt-image-2.6-flare'?'selected':''}>GPT Image 2.6 Flare</option><option value="gpt-image-2.6-sunburst" ${job.generationSettings?.model==='gpt-image-2.6-sunburst'?'selected':''}>GPT Image 2.6 Sunburst</option></select></label>`:''}<button type="button" id="retry-failed-images" class="button">继续补图 · ${job.imageCount-job.results.length} 张</button>`:''}<button type="button" id="reuse-project" class="button button-small">复用资料与素材</button>${!job.settled?'<button type="button" id="cancel-task" class="button button-small">取消排队任务</button>':''}</div>
+    <div class="task-actions task-primary-actions">${job.settled&&job.results.length<job.imageCount&&["grsai","openai"].includes(job.generationProvider)?`<button type="button" id="retry-failed-images" class="button">继续补图 · ${job.imageCount-job.results.length} 张</button>`:''}<button type="button" id="reuse-project" class="button button-small">复用资料与素材</button>${!job.settled?'<button type="button" id="cancel-task" class="button button-small">取消排队任务</button>':''}</div>
     ${renderReadableProject(job)}
     <section id="image-comparison"></section>
 
@@ -1309,31 +1294,7 @@ function startPolling(jobId) {
   },2500);
 }
 
-async function loadRechargePacks() {
-  const box=$('#recharge-packs');
-  if(box.dataset.user===state.data.account.id)return;
-  box.dataset.user=state.data.account.id;
-  try {
-    const data=await api('/api/recharge/packs');
-    box.innerHTML=data.packs.map(pack=>`<article class="recharge-pack"><span>充值套餐</span><strong>¥${pack.yuan}<small>元</small></strong><p>${formatNumber(pack.credits)} <span>积分</span></p><small>约可生成 ${Math.floor(pack.credits/30)} 张基础图，或 ${Math.floor(pack.credits/80)} 张高清图${pack.credits>Math.round(pack.yuan*100)?` · 含赠送 ${Math.round(pack.credits-pack.yuan*100)} 积分`:""}</small><button type="button" class="button" data-pack="${pack.id}" ${data.enabled?'':'disabled'}>${data.enabled?'模拟充值 · 立即到账':'当前环境未开放充值'}</button></article>`).join('');
-    box.querySelectorAll('[data-pack]').forEach(button=>button.addEventListener('click',async()=>{
-      if(button.disabled)return;
-      button.disabled=true;
-      button.dataset.requestKey ||= crypto.randomUUID();
-      $('#recharge-status').textContent='正在处理模拟充值…';
-      try {
-        const result=await api('/api/recharge/simulate',{method:'POST',body:JSON.stringify({packId:button.dataset.pack,requestKey:button.dataset.requestKey})});
-        state.data=await api('/api/bootstrap');
-        delete button.dataset.requestKey;
-        renderAll();
-        $('#recharge-status').textContent=`模拟充值成功：¥${result.order.yuan} → ${formatNumber(result.order.credits)}积分，未真实付款。`;
-      } catch(error) { $('#recharge-status').textContent=error.message; }
-      finally {button.disabled=false;}
-    }));
-  } catch(error) { delete box.dataset.user; box.textContent='充值套餐暂时无法加载：'+error.message; }
-}
 function renderCredits() {
-  loadRechargePacks();
   $("#credit-balance").textContent = formatNumber(state.data.account.balance);
   if (!state.data.ledger.length) {
     $("#ledger-list").innerHTML =
@@ -1343,7 +1304,7 @@ function renderCredits() {
   $("#ledger-list").innerHTML = state.data.ledger
     .map(
       (entry) => `
-    <div class="ledger-row"><span class="ledger-icon ${entry.type}">${entry.type === "credit" ? "+" : "−"}</span><div><strong>${escapeHtml(entry.title)}</strong><small>${formatDate(entry.createdAt)}</small></div><span class="ledger-amount ${entry.type}">${entry.amount > 0 ? "+" : ""}${formatNumber(entry.amount)}</span></div>
+    <div class="ledger-row"><span class="ledger-icon ${entry.type}">${entry.type === "credit" ? "+" : "−"}</span><div><strong>${escapeHtml(entry.title.replace(/^管理员初始测试积分$/, '管理员初始积分').replace(/^新用户测试积分$/, '新用户赠送积分').replace(/^模拟充值 /,'积分发放 '))}</strong><small>${formatDate(entry.createdAt)}</small></div><span class="ledger-amount ${entry.type}">${entry.amount > 0 ? "+" : ""}${formatNumber(entry.amount)}</span></div>
   `,
     )
     .join("");
@@ -1366,14 +1327,6 @@ function renderAdmin() {
         `<div class="admin-card"><span>${label}</span><strong>${value}</strong></div>`,
     )
     .join("");
-  $("#provider-table").innerHTML = state.data.models
-    .filter((model) => model.id !== "auto")
-    .map((model) => {
-      const status = modelStatus(model);
-      const usedImages = admin.modelUsage?.[model.id] || 0;
-      return `<div class="provider-row"><strong>${escapeHtml(model.name)}</strong><span>${escapeHtml(model.provider)}</span><span>${escapeHtml(model.speed)}</span><span>已分配 ${formatNumber(usedImages)} 张</span><span class="provider-status ${status.className}">${status.label}</span></div>`;
-    })
-    .join("");
   $("#admin-user-table").innerHTML = admin.users
     .map(
       (user) => `
@@ -1389,9 +1342,6 @@ function renderAdmin() {
 }
 
 function renderAll() {
-  $('#model-comparison-panel').hidden=!state.data.modelComparison?.enabled;
-  if(!state.data.modelComparison?.enabled)state.testModel='';
-  $('#test-image-model').value=state.testModel;
   $("#top-balance").textContent = formatNumber(state.data.account.balance);
   const account = state.data.account;
   $("#account-menu-button").textContent =
@@ -1414,7 +1364,7 @@ function renderAll() {
   $("#analysis-config-note").textContent = state.data.materialAnalysis
     ?.configured
     ? `素材分析每次 ${state.data.materialAnalysis.credits} 积分，失败退回；复用历史方案免费。分析后可在对应输入框下选择追加资料。`
-    : "尚未配置图片理解模型。当前可填写资料并直接生成，需人工核对；分析入口配置后可用。";
+    : "素材分析暂不可用，请填写产品资料后直接生成。";
   $("#analyze-materials").disabled = !state.data.materialAnalysis?.configured;
   updateQuote();
   updateQuickQuote();
@@ -1431,7 +1381,6 @@ async function loadWorkspace(session) {
     state.workspaceControlsBound = true;
     bindProjectControls();
     bindJobList();
-    $("#recharge-button").addEventListener("click", () => $('#recharge-panel').scrollIntoView({behavior:'smooth',block:'center'}));
   }
   await restoreProjectDraft().catch(error=>{draftReady=true;$('#draft-status').textContent='草稿恢复失败：'+error.message+'，请稍后重试；已付费分析仍保存在服务端';});
   const requestedView = readRoute().view;
@@ -1477,7 +1426,7 @@ function draftFields() {
 }
 function draftPayload() {
   const valid=state.analysis?.signature===materialSignature();
-  return {draftOriginId,fields:draftFields(),settings:Object.fromEntries(['selectedPack','imageCount','sizePresetId','targetWidth','targetHeight','quality','generationMode','createMode','testModel','slotBlueprints','blueprintPack'].map(key=>[key,state[key]])),analysis:valid?state.analysis:null,analysisMode:$('#analysis-mode')?.checked?'plan':'standard',edits:valid?state.analysis.slots.map((slot,i)=>({title:$(`[data-plan-title="${i}"]`)?.value||slot.title,direction:$(`[data-plan-direction="${i}"]`)?.value||slot.direction})):[],referenceIds:state.reuseReferences.map(r=>r.id),pendingAnalysisRequestId,clientSavedAt:new Date().toISOString()};
+  return {draftOriginId,fields:draftFields(),settings:Object.fromEntries(['selectedPack','imageCount','sizePresetId','targetWidth','targetHeight','quality','generationMode','createMode','slotBlueprints','blueprintPack'].map(key=>[key,state[key]])),analysis:valid?state.analysis:null,analysisMode:$('#analysis-mode')?.checked?'plan':'standard',edits:valid?state.analysis.slots.map((slot,i)=>({title:$(`[data-plan-title="${i}"]`)?.value||slot.title,direction:$(`[data-plan-direction="${i}"]`)?.value||slot.direction})):[],referenceIds:state.reuseReferences.map(r=>r.id),pendingAnalysisRequestId,clientSavedAt:new Date().toISOString()};
 }
 function draftHasContent(p) {
   return p&&!p.completed&&(p.analysis||p.pendingAnalysisRequestId||p.referenceIds?.length||p.quickFiles?.length||Object.entries(p.fields||{}).some(([key,value])=>['product-name','category','audience','selling-points','product-dimensions','product-material','product-package','product-certifications','analysis-notes','quick-product-name'].includes(key)&&String(value||'').trim()));
@@ -1519,8 +1468,7 @@ function resetProjectDraft() {
   uploadPickers.get('#reference-files').clear();uploadPickers.get('#quick-reference-files').clear();
   state.analysis=null;state.reuseReferences=[];pendingAnalysisRequestId=null;
   $('#slot-blueprints').dataset.key='';state.slotBlueprints=undefined;state.blueprintPack=null;
-  Object.assign(state,{selectedPack:'listing6',imageCount:7,sizePresetId:'amazon-square',targetWidth:2000,targetHeight:2000,quality:'low',generationMode:'native',testModel:''});
-  $('#test-image-model').value='';
+  Object.assign(state,{selectedPack:'listing6',imageCount:7,sizePresetId:'amazon-square',targetWidth:2000,targetHeight:2000,quality:'low',generationMode:'native'});
   $('#analysis-result').textContent='';renderReuseMaterials();renderPacks();renderSizePresets();$('#image-count').value='7';setCreateMode('standard');updateQuote();updateQuickQuote();
 }
 async function newProjectDraft(saveCurrent=true) {
@@ -1583,9 +1531,7 @@ async function restoreProjectDraft(acceptedResult) {
     for(const [key,id] of Object.entries(recoveredFields))if(typeof notes[key]==='string'&&!saved.fields?.[id])$('#'+id).value=notes[key];
     if(!$('#product-name').value&&saved.analysis?.productName)$('#product-name').value=saved.analysis.productName;
     for(const [id,value] of Object.entries(saved.fields||{})){const el=document.getElementById(id);if(el&&el.closest('#project-form,#quick-project-form')&&el.type!=='file'){if(el.type==='checkbox')el.checked=Boolean(value);else el.value=value;}}
-    for(const key of ['selectedPack','imageCount','sizePresetId','targetWidth','targetHeight','quality','generationMode','createMode','testModel','slotBlueprints','blueprintPack'])if(saved.settings?.[key]!==undefined)state[key]=saved.settings[key];
-    if(!state.data.modelComparison?.enabled)state.testModel='';
-    $('#test-image-model').value=state.testModel||'';
+    for(const key of ['selectedPack','imageCount','sizePresetId','targetWidth','targetHeight','quality','generationMode','createMode','slotBlueprints','blueprintPack'])if(saved.settings?.[key]!==undefined)state[key]=saved.settings[key];
     $('#slot-blueprints').dataset.key='';
     if(!saved.settings&&saved.analysis){state.selectedPack=saved.analysis.packId||'listing6';state.imageCount=saved.analysis.slots.length;}
     state.reuseReferences=(saved.referenceIds||[]).map(id=>({id,url:`/api/uploads/${encodeURIComponent(id)}/content`}));
@@ -1606,7 +1552,6 @@ async function restoreProjectDraft(acceptedResult) {
 $('#draft-new').addEventListener('click',()=>newProjectDraft().catch(error=>showToast(error.message)));
 $('#draft-history').addEventListener('click',()=>showDraftHistory().catch(error=>showToast(error.message)));
 $('#drafts-new').addEventListener('click',async()=>{try{await newProjectDraft(draftReady);pendingDraftChoice=null;switchView('create');}catch(error){showToast(error.message);}});
-$('#test-image-model').addEventListener('change',event=>{state.testModel=event.target.value;updateQuote();updateQuickQuote();queueDraftSave();});
 document.addEventListener('input',event=>{if(event.target.closest?.('#project-form,#quick-project-form'))queueDraftSave();});
 document.addEventListener('change',event=>{if(event.target.closest?.('#project-form,#quick-project-form'))queueDraftSave();});
 document.addEventListener('click',event=>{if(event.target.closest?.('#draft-new,#draft-history'))return;if(event.target.closest?.('#project-form,#quick-project-form,[data-create-mode]'))setTimeout(queueDraftSave,0);});
@@ -1786,7 +1731,7 @@ function bindPhaseControls() {
       const showProgress = () => {
         const seconds = Math.floor((Date.now() - started) / 1000);
         button.textContent = `正在分析图片… ${seconds} 秒`;
-        output.textContent = `图片理解模型正在分析素材并规划图位，已等待 ${seconds} 秒。通常需要约 1–3 分钟，最长等待 5 分钟；此时尚未提交生图，请勿重复点击。`;
+        output.textContent = `正在分析素材并规划图位，已等待 ${seconds} 秒。通常需要约 1–3 分钟，最长等待 5 分钟；此时尚未提交生图，请勿重复点击。`;
       };
       showProgress();
       timer = setInterval(showProgress, 1000);
@@ -1926,7 +1871,7 @@ function bindTaskActions(job) {
   $$('[data-version-slot]').forEach(button=>button.onclick=()=>{
     const slot=Number(button.dataset.versionSlot), versions=job.imageVersions[slot]||[];
     const dialog=document.createElement('dialog');dialog.className='generation-confirmation version-dialog';
-    dialog.innerHTML=`<h2>图片历史版本</h2><p>选择交付版本后，整套 ZIP 使用该图。旧版本可继续查看和下载。</p><div class="version-grid">${versions.map((v,i)=>`<article><a href="${v.url}" target="_blank" rel="noopener"><img src="${v.url}" alt="版本 ${i+1}"></a><p>版本 ${i+1} · ${escapeHtml(v.modelId||'')}</p><a href="${v.url}" download>下载</a> <button type="button" data-version-source="${v.sourceJobId}">${job.deliveryVersions[slot]===v.sourceJobId||(!job.deliveryVersions[slot]&&i===0)?'当前交付图':'设为交付图'}</button></article>`).join('')}</div><button type="button" data-close-versions>关闭</button>`;
+    dialog.innerHTML=`<h2>图片历史版本</h2><p>选择交付版本后，整套 ZIP 使用该图。旧版本可继续查看和下载。</p><div class="version-grid">${versions.map((v,i)=>`<article><a href="${v.url}" target="_blank" rel="noopener"><img src="${v.url}" alt="版本 ${i+1}"></a><p>版本 ${i+1}</p><a href="${v.url}" download>下载</a> <button type="button" data-version-source="${v.sourceJobId}">${job.deliveryVersions[slot]===v.sourceJobId||(!job.deliveryVersions[slot]&&i===0)?'当前交付图':'设为交付图'}</button></article>`).join('')}</div><button type="button" data-close-versions>关闭</button>`;
     document.body.append(dialog);dialog.showModal();dialog.querySelector('[data-close-versions]').onclick=()=>dialog.remove();
     dialog.querySelectorAll('[data-version-source]').forEach(b=>b.onclick=async()=>{try{await selectDelivery(slot,b.dataset.versionSource);dialog.remove();}catch(e){showToast(e.message);}});
   });
@@ -1972,8 +1917,6 @@ function bindTaskActions(job) {
     state.sizePresetId = "custom";
     state.quality = job.generationSettings?.quality || "low";
     state.generationMode = job.generationSettings?.mode || "native";
-    state.testModel=state.data.modelComparison?.enabled?(data.testModel||''):'';
-    $('#test-image-model').value=state.testModel;
     $("#image-count").value = String(state.imageCount);
     $("#target-width").value = state.targetWidth;
     $("#target-height").value = state.targetHeight;
@@ -2022,7 +1965,7 @@ function bindTaskActions(job) {
     const button=event.currentTarget;button.disabled=true;
     try {
       if(await retryPendingTask())return;
-      const payload={retryFailed:true,testModel:$("#retry-image-model")?.value||null};
+      const payload={retryFailed:true};
       const estimate=await api(`/api/jobs/${job.id}/redo-quote`,{method:"POST",body:JSON.stringify(payload)});
       if(!await confirmGeneration(estimate,"继续生成未交付图片"))return;
       const created=await createOnce(`/api/jobs/${job.id}/redo`,payload);
@@ -2037,7 +1980,7 @@ async function refreshOperations() {
   try {
     renderOperations(await api("/api/admin/tasks"));
     const readiness = await api('/api/admin/readiness');
-    $('#deployment-readiness').innerHTML = `<p><strong>${readiness.usage.warning ? '接近或达到每日调用上限' : '今日生图调用'}</strong>：${readiness.usage.submittedImages} / ${readiness.usage.limit ?? '未设置'} 张（上海时区；含状态不明的提交）</p><ul>${readiness.checks.map(c=>`<li>${c.ok ? '✓' : '待配置'} · ${escapeHtml(c.label)}</li>`).join('')}</ul><details><summary>负责人外部待办</summary><ul>${readiness.externalChecks.map(c=>`<li>${escapeHtml(c)}</li>`).join('')}</ul></details>`;
+    $('#deployment-readiness').innerHTML = `<p><strong>${readiness.usage.warning ? '接近或达到每日调用上限' : '今日生图调用'}</strong>：${readiness.usage.submittedImages} / ${readiness.usage.limit ?? '未设置'} 张（上海时区；含状态不明的提交）</p>`;
   } catch (e) {
     showToast(e.message);
   }
@@ -2055,7 +1998,7 @@ function renderOperations(operations) {
   $("#operations-jobs").innerHTML = visibleJobs
     .map(
       (job) =>
-        `<details class="operation-job"><summary>${escapeHtml(job.product_name)} · ${escapeHtml(job.status_label || job.status)}</summary><p>${escapeHtml(job.id)}</p><p>${escapeHtml(job.error_message)}</p><ul>${job.tasks.map((task) => `<li>图${task.slot_index + 1} · ${escapeHtml(task.state)} · 编号 ${escapeHtml(task.supplier_id || "未取得")}<p>${escapeHtml(task.error)}</p>${task.result_url ? "<small>供应商结果地址已保存，可重试下载</small>" : ""}</li>`).join("")}</ul><form data-admin-task="${job.id}"><label>图位 <input name="slotIndex" type="number" min="1" value="1" required></label><label>供应商编号（仅缺失时补录）<input name="supplierId" autocomplete="off"></label><label>处理说明 <input name="notes" required maxlength="1000"></label><button type="submit" name="action" value="recover">取回已有图片</button><button type="submit" name="action" value="close">结束等待，释放未交付积分</button></form></details>`,
+        `<details class="operation-job"><summary>${escapeHtml(job.product_name)} · ${escapeHtml(job.status_label || job.status)}</summary><p>${escapeHtml(job.id)}</p><p>${escapeHtml(job.error_message)}</p><ul>${job.tasks.map((task) => `<li>图${task.slot_index + 1} · ${escapeHtml(task.state)} · 编号 ${escapeHtml(task.supplier_id || "未取得")}<p>${escapeHtml(task.error)}</p>${task.result_url ? "<small>图片地址已保存，可重试下载</small>" : ""}</li>`).join("")}</ul><form data-admin-task="${job.id}"><label>图位 <input name="slotIndex" type="number" min="1" value="1" required></label><label>服务单号（仅缺失时补录）<input name="supplierId" autocomplete="off"></label><label>处理说明 <input name="notes" required maxlength="1000"></label><button type="submit" name="action" value="recover">取回已有图片</button><button type="submit" name="action" value="close">结束等待，释放未交付积分</button></form></details>`,
     )
     .join("")||'<p class="muted">目前没有待处理或异常任务。可切换“全部任务”查看已完成记录。</p>';
   $("#operations-jobs")
@@ -2080,7 +2023,7 @@ function renderOperations(operations) {
           const results=outcome.job?.results||[];
           const selected=Number(form.elements.slotIndex.value)-1;
           const found=results.some((r,i)=>(r.slotIndex??i)===selected);
-          const message=action==='close'?'已结束异常等待：按已交付图片结算，剩余预留积分释放。':found?'图片已保存到网站，点击下面的链接下载到电脑。':'本次尚未找回图片：'+(outcome.job?.statusLabel||outcome.message||'供应商仍在处理或暂未返回可用结果，请稍后查询');
+          const message=action==='close'?'已结束异常等待：按已交付图片结算，剩余预留积分释放。':found?'图片已保存到网站，点击下面的链接下载到电脑。':'本次尚未找回图片：'+(outcome.job?.statusLabel||outcome.message||'图片仍在处理或暂未返回可用结果，请稍后查询');
           $('#admin-action-result').innerHTML=`<strong>${escapeHtml(message)}</strong><p>${escapeHtml(outcome.job?.productName||'')} · 不会重新生图，找回不补扣网站积分。</p>${results.map((r,i)=>`<a class="button button-small" href="/api/admin/tasks/${encodeURIComponent(form.dataset.adminTask)}/images/${(r.slotIndex??i)+1}" download>下载图 ${(r.slotIndex??i)+1}</a>`).join('')}`;
           $('#admin-action-result').hidden=false;
           $('#admin-action-result').scrollIntoView({behavior:'smooth',block:'center'});
