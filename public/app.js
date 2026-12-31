@@ -2184,11 +2184,3 @@ function renderReadableResults(job) {
     )
     .join("")}</div></details>`;
 }
-
-// Keep confirmation reachable when the settings exceed the viewport.
-const generationColumn = document.querySelector(".generation-column");
-if (generationColumn && window.ResizeObserver) {
-  new ResizeObserver(([entry]) => {
-    generationColumn.style.setProperty("--settings-height", entry.contentRect.height + "px");
-  }).observe(generationColumn);
-}
