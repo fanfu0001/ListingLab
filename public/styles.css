@@ -859,21 +859,21 @@ small { font-size: 14px; }
 .topbar .draft-toolbar { padding:0; margin:0; background:none; border:0 }
 .topbar #draft-status { max-width:240px; font-size:13px; line-height:1.45 }
 #project-form.create-layout { max-width:1200px }
-#project-form .form-main { display:block; background:white; border:1px solid var(--line); border-radius:20px; padding:0 clamp(14px,2vw,28px) }
-#project-form .form-section { border:0; border-radius:0; box-shadow:none; padding:18px 0; overflow:visible }
+#project-form .form-main { display:block; background:white; border:1px solid var(--line); border-radius:20px; padding:0 clamp(18px,2.6vw,36px) }
+#project-form .form-section { border:0; border-radius:0; box-shadow:none; padding:clamp(22px,2vw,30px) 0; overflow:visible }
 #project-form .form-section + .form-section { border-top:1px solid var(--line) }
-#project-form .section-copy { margin-bottom:13px }
-#project-form .section-copy h3 { font-size:20px; line-height:30px }
-#project-form .form-grid, #project-form .settings-grid { display:grid; gap:12px 16px; margin:0 }
+#project-form .section-copy { margin-bottom:20px }
+#project-form .section-copy h3 { font-size:22px; line-height:30px }
+#project-form .form-grid, #project-form .settings-grid { display:grid; gap:18px 22px; margin:0 }
 #project-form .settings-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
-#project-form .field { min-width:0; margin:0; gap:5px }
+#project-form .field { min-width:0; margin:0; gap:8px }
 #project-form .field > span { font-size:16px }
-#project-form .field :is(input,select,textarea) { min-width:0; padding:8px 12px; border-radius:9px; line-height:1.45 }
+#project-form .field :is(input,select,textarea) { min-width:0; padding:11px 14px; border-radius:11px; line-height:1.45 }
 #project-form .field textarea { field-sizing:content; min-height:42px; max-height:240px }
-#project-form #selling-points { min-height:82px }
-#project-form .form-grid + .field, #project-form .dimension-inputs { margin-top:12px }
+#project-form #selling-points { min-height:96px }
+#project-form .form-grid + .field, #project-form .dimension-inputs { margin-top:18px }
 #project-form .upload-strip { display:flex; align-items:center; gap:14px; min-width:0 }
-#project-form #product-upload-zone { flex:1 0 260px; min-height:96px; padding:10px; margin:0; border-width:1px }
+#project-form #product-upload-zone { flex:1 0 260px; min-height:116px; padding:12px; margin:0; border-width:1px }
 #project-form #product-upload-zone label { gap:3px }
 #project-form .upload-icon { display:none }
 #product-upload-zone strong::before { content:"＋ "; color:var(--orange) }
@@ -889,13 +889,26 @@ small { font-size: 14px; }
 #slot-blueprints-panel details { padding:12px 0; border-top:1px solid var(--line) }
 #slot-blueprints-panel summary { cursor:pointer }
 #slot-blueprints-panel details[open] summary { margin-bottom:12px }
-#project-form .quote-card { position:sticky; top:auto; bottom:12px; z-index:8; display:flex; gap:18px; align-items:center; margin-top:12px; padding:12px 20px; border-radius:16px; flex-wrap:wrap }
-.brief-quote { display:flex; align-items:center; gap:14px; flex-wrap:wrap; font-size:15px }
-.brief-quote span { color:#d5deee }
-.total-inline { margin-left:auto; white-space:nowrap }
-.total-inline strong { color:#ffab76; font-size:22px }
-#project-form #submit-project { width:auto; margin:0; padding:12px 26px }
-#project-form :is(input,select,textarea) { scroll-margin-bottom:160px }
+#project-form .quote-card {
+  position:sticky; top:auto; bottom:16px; z-index:8;
+  display:flex; align-items:center; flex-wrap:wrap; gap:24px;
+  margin-top:20px; padding:18px 26px; border-radius:20px;
+  color:var(--ink); background:white; border:1px solid #e6e6e9;
+  box-shadow:0 8px 28px #17233b12, 0 2px 5px #17233b05;
+}
+.brief-quote { display:flex; align-items:center; gap:16px; font-size:16px }
+.brief-quote strong { font-size:17px }
+.brief-quote span { color:#526078; padding-left:16px; border-left:1px solid #dfe3ea }
+.total-inline { margin-left:auto; white-space:nowrap; color:#526078; font-size:15px }
+.total-inline strong { color:#c64913; font-size:25px; margin-inline:4px; vertical-align:-2px }
+#project-form #submit-project {
+  width:auto; margin:0; padding:0 30px; min-height:52px; gap:10px;
+  font-size:17px; font-weight:700; border-radius:14px;
+  background:linear-gradient(110deg,#ed6125,#df4713); box-shadow:0 4px 10px #df471324;
+}
+#project-form #submit-project:hover:not(:disabled) { background:#d94510; transform:translateY(-1px) }
+#project-form #submit-project:focus-visible { outline:3px solid #fdba93; outline-offset:3px }
+#project-form :is(input,select,textarea) { scroll-margin-bottom:180px }
 @media(min-width:1050px) {
   #project-form :is(#create-step-2,.compact-facts) > .form-grid { grid-template-columns:repeat(4,minmax(0,1fr)) }
 }
@@ -908,10 +921,12 @@ small { font-size: 14px; }
   #project-form .form-grid,#project-form .settings-grid { grid-template-columns:1fr }
   #project-form .upload-strip { display:block }
   .upload-strip .upload-previews:not(:empty) { max-width:100% }
-  #project-form .quote-card { padding:10px; gap:8px }
-  .brief-quote { font-size:13px; gap:8px; width:100% }
+  #project-form .quote-card { padding:14px; gap:12px }
+  .brief-quote { font-size:13px; gap:8px; width:100%; flex-wrap:wrap }
+  .brief-quote strong { font-size:14px }
+  .brief-quote span { padding-left:8px }
   .total-inline { margin:0 auto 0 0; font-size:14px }
-  #project-form #submit-project { padding:10px 14px }
+  #project-form #submit-project { padding:8px 14px; font-size:16px; min-height:46px }
 }
 #project-form #reuse-materials { min-width:0; margin:0; padding:0; border:0; max-width:58% }
 #reuse-materials h3 { font-size:14px; margin:0 0 4px }
