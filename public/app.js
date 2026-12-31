@@ -2170,8 +2170,6 @@ function renderReadableResults(job) {
                 : "旧任务未记录",
             ],
             ["质量", quality[result.quality] || "旧任务未记录"],
-            ['实际模型',result.modelId||job.generationSettings?.model||'旧任务未记录'],
-            ['提示词版本',result.promptVersion||job.generationSettings?.promptVersion||'commerce-v1'],
             [
               '提交生图时间',stamp(result.submittedAt),
             ],
